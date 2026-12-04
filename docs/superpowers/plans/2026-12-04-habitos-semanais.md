@@ -20,6 +20,7 @@
 - Todo texto da interface em português do Brasil; progresso semanal sempre com texto (a cor nunca é o único sinal).
 - Testes de componente não dependem do dia da semana real: datas relativas a `weekStartOf(today())`.
 - Antes de cada commit, da raiz: `npm run lint && npm run typecheck && npm test`.
+- A base também tem `withoutTodayOnlyRows(rows, end, today)` em `habitStatistics.ts` (usado em `HabitStatistics.tsx` antes de `groupHabitRows`): linha com `eligible === 1 && completed === 0` num período que termina hoje vai para "Sem dados no período". Não mude essa função; ela vale igual para semanais (a unidade passa a ser "vez prevista").
 
 ## Review Focus
 

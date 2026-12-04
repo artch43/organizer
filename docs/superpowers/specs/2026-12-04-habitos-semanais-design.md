@@ -181,14 +181,13 @@ cumpridos". `days` (por dia) continua só com diários; os totais passam a vir d
 - **Fuso e horário de verão:** a semana é calculada sobre chaves "YYYY-MM-DD" com `addDays`/`parseD` locais, como o
   resto do app.
 
-## Perguntas abertas (para o dono do produto), mais importante primeiro
+## Decisões do dono do produto (2026-12-04)
 
-1. **Na Início, um semanal com a meta da semana cumprida continua aparecendo?** Recomendo: sim, como "Meta da
-   semana feita", contando como feito em "X de Y hoje". Alternativa: esconder até a semana seguinte.
-2. **Mudar a frequência reescreve o passado?** Recomendo: sim — sequência e estatísticas usam a meta atual, sem
-   guardar histórico de metas. Guardar o histórico (`frequencyHistory`) é mais justo, mas multiplica a lógica.
-3. **No resumo geral das estatísticas, cada hábito pesa igual ou pesa pelo número de vezes previstas?** Recomendo:
-   pelas vezes previstas (é o cálculo atual e o que os grupos do redesenho já supõem). Peso igual faria um 1×/semana
-   valer tanto quanto um diário.
-4. **Permitir "7 vezes por semana" como algo diferente de diário** (sem dias vermelhos, sequência em semanas)?
-   Recomendo: não — 1 a 6; "Todos os dias" é o 7.
+As quatro perguntas abertas foram respondidas, todas com a recomendação:
+
+1. **Semanal com a meta da semana cumprida continua na Início**, como "Meta da semana feita", contando como feito
+   em "X de Y hoje".
+2. **Mudar a frequência recalcula o passado**: sequência e estatísticas usam a meta atual; não há histórico de metas.
+3. **O resumo geral das estatísticas pesa cada hábito pelas vezes previstas** (soma de feitas sobre soma de
+   previstas). Peso igual por hábito foi descartado: um hábito fácil esconderia um difícil.
+4. **Sem "7 vezes por semana"**: as opções são de 1 a 6; "Todos os dias" é o 7.
