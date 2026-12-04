@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { getHabitStatistics, groupHabitRows, withoutTodayOnlyRows, habitStatus, habitTrend, type HabitRowStatistics } from "./habitStatistics";
 import type { Habit } from "./types";
+import { addDays } from "./util";
 
 function habit(id: string, created?: string): Habit {
   return { id, name: id, icon: "lucide:book:purple", created };
@@ -116,6 +117,60 @@ describe("estatísticas de hábitos", () => {
     expect(result.end).toBe("2024-03-01");
     expect(result.days).toHaveLength(period);
     expect(result.days.at(-2)?.date).toBe("2024-02-29");
+  });
+});
+
+describe("hábitos semanais", () => {
+  const weekly = (id: string, weeklyTarget: number, created?: string) => ({ ...habit(id, created), weeklyTarget });
+
+  it("conta vezes feitas sobre previstas por semana, sem passar da meta", () => {
+    const r = getHabitStatistics(
+      [weekly("c", 3, "2026-11-01")],
+      { "2026-11-17": ["c"], "2026-11-19": ["c"], "2026-11-20": ["c"], "2026-11-21": ["c"], "2026-11-24": ["c"] },
+      "2026-11-29",
+      { start: "2026-11-16", end: "2026-11-29" },
+    );
+    expect(r.habits[0]).toMatchObject({ completed: 4, eligible: 6, previousRate: 0 });
+    expect(r).toMatchObject({ completed: 4, eligible: 6 });
+  });
+
+  it("a semana em andamento só cobra o que já não dá mais para fazer", () => {
+    const log = { "2026-12-01": ["c"] };
+    const quinta = getHabitStatistics([weekly("c", 3, "2026-11-01")], log, "2026-12-03", 7);
+    expect(quinta.habits[0]).toMatchObject({ completed: 1, eligible: 1, rate: 1 });
+    const sabado = getHabitStatistics([weekly("c", 3, "2026-11-01")], log, "2026-12-05", 7);
+    expect(sabado.habits[0]).toMatchObject({ completed: 1, eligible: 2, rate: 0.5 });
+    const vazio = getHabitStatistics([weekly("c", 3, "2026-11-01")], {}, "2026-12-03", 7);
+    expect(vazio.habits[0].rate).toBeNull();
+  });
+
+  it("cada semana conta no período da sua quinta-feira, nunca em dois", () => {
+    const r = getHabitStatistics(
+      [weekly("c", 3, "2026-11-01")],
+      { "2026-11-10": ["c"], "2026-11-16": ["c"], "2026-11-17": ["c"], "2026-11-18": ["c"] },
+      "2026-11-25",
+      7, // 19 a 25/11; anterior: 12 a 18/11
+    );
+    expect(r.habits[0]).toMatchObject({ completed: 3, eligible: 3 });
+    expect(r.habits[0].previousRate).toBeCloseTo(1 / 3);
+  });
+
+  it("a semana de criação cobra só os dias que restavam nela", () => {
+    const r = getHabitStatistics([weekly("c", 3, "2026-11-28")], { "2026-11-28": ["c"], "2026-11-29": ["c"] }, "2026-11-29", 7);
+    expect(r.habits[0]).toMatchObject({ completed: 2, eligible: 2, rate: 1, previousRate: null });
+  });
+
+  it("soma diários e semanais pelas vezes previstas; os dias só têm diários", () => {
+    const log: Record<string, string[]> = { "2026-11-17": ["c"], "2026-11-19": ["c"], "2026-11-20": ["c"], "2026-11-21": ["c"], "2026-11-24": ["c"] };
+    for (let i = 0; i < 14; i++) (log[addDays("2026-11-16", i)] ??= []).push("l");
+    const r = getHabitStatistics([habit("l", "2026-11-01"), weekly("c", 3, "2026-11-01")], log, "2026-11-29", { start: "2026-11-16", end: "2026-11-29" });
+    expect(r).toMatchObject({ completed: 18, eligible: 20, rate: 0.9 });
+    expect(r.days[0]).toMatchObject({ date: "2026-11-16", completed: 1, eligible: 1 });
+  });
+
+  it("a sequência do semanal é em semanas", () => {
+    const log = { "2026-11-16": ["c"], "2026-11-18": ["c"], "2026-11-23": ["c"], "2026-11-25": ["c"] };
+    expect(getHabitStatistics([weekly("c", 2, "2026-11-01")], log, "2026-12-01", 7).habits[0].streak).toBe(2);
   });
 });
 
