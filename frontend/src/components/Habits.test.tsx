@@ -3,8 +3,9 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { template } from "@/lib/template";
+import { weekStartOf } from "@/lib/habitWeek";
 import { DEFAULT_HABIT_ICON, addDays, today } from "@/lib/util";
-import { useStore } from "@/store";
+import { setHabitFrequency, useStore } from "@/store";
 import { Habits } from "./Habits";
 
 let host: HTMLDivElement;
@@ -13,6 +14,10 @@ let root: Root;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  // Radix Select needs these, which jsdom lacks.
+  Element.prototype.hasPointerCapture ??= () => false;
+  Element.prototype.releasePointerCapture ??= () => {};
+  Element.prototype.scrollIntoView ??= () => {};
   const ws = template();
   ws.habits = [];
   ws.habitLog = {};
@@ -270,4 +275,127 @@ it("oferece a criação de um hábito quando as estatísticas estão vazias e pr
   clickButton("Estatísticas");
   clickButton("Voltar para hábitos");
   expect(host.querySelector<HTMLInputElement>("form input")?.value).toBe("Estudar");
+});
+
+function typeNewHabit(name: string) {
+  clickButton("Novo hábito");
+  const input = host.querySelector<HTMLInputElement>("form input")!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, name);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+it("cria um hábito semanal escolhendo a frequência", () => {
+  act(() => root.render(<Habits />));
+  typeNewHabit("Correr");
+  expect(host.querySelector('label[for="new-habit-frequency"]')?.textContent).toBe("Frequência");
+  const trigger = host.querySelector<HTMLButtonElement>("#new-habit-frequency")!;
+  act(() => {
+    trigger.focus();
+    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+  const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+    (o) => o.textContent === "3 vezes por semana",
+  );
+  expect(option, "opção 3 vezes por semana").toBeDefined();
+  act(() => option!.click());
+  expect(trigger.textContent).toContain("3 vezes por semana");
+  clickButton("Criar hábito");
+  expect(useStore.getState().ws.habits[0]).toMatchObject({ name: "Correr", weeklyTarget: 3 });
+});
+
+it("cria hábito diário sem o campo de meta", () => {
+  act(() => root.render(<Habits />));
+  typeNewHabit("Ler");
+  expect(host.querySelector("#new-habit-frequency")?.textContent).toContain("Todos os dias");
+  clickButton("Criar hábito");
+  const [habit] = useStore.getState().ws.habits;
+  expect(habit.name).toBe("Ler");
+  expect("weeklyTarget" in habit).toBe(false);
+});
+
+it("mostra a meta da semana na linha e não marca dias como não feitos", () => {
+  const T = today();
+  const mon = weekStartOf(T);
+  const prev = addDays(mon, -7);
+  const ws = useStore.getState().ws;
+  useStore.setState({
+    ws: {
+      ...ws,
+      habits: [{ id: "run", name: "Correr", icon: DEFAULT_HABIT_ICON, weeklyTarget: 3, created: addDays(T, -30) }],
+      habitLog: { [prev]: ["run"], [addDays(prev, 1)]: ["run"], [addDays(prev, 2)]: ["run"], [T]: ["run"] },
+    },
+  });
+
+  act(() => root.render(<Habits />));
+  const row = () => host.querySelector('[data-del="habit:run"]')!;
+  const legend = () => host.querySelector('[aria-label="Legenda"]')!;
+  expect(row().textContent).toContain("1 semana seguida");
+  expect(row().textContent).toContain("1 de 3 nesta semana");
+  expect([...row().querySelectorAll("button")].filter((b) => b.ariaLabel?.endsWith(", não feito"))).toHaveLength(0);
+  expect(legend().textContent).not.toContain("Não feito");
+
+  act(() => setHabitFrequency("run", null));
+  expect(row().textContent).toContain("1 dia seguido");
+  expect(row().textContent).not.toContain("nesta semana");
+  expect(legend().textContent).toContain("Não feito");
+});
+
+it("conta o semanal já cumprido como feito no cabeçalho", () => {
+  const T = today();
+  const mon = weekStartOf(T);
+  const other = T === mon ? addDays(mon, 1) : mon;
+  const ws = useStore.getState().ws;
+  useStore.setState({
+    ws: {
+      ...ws,
+      habits: [
+        { id: "read", name: "Ler", icon: DEFAULT_HABIT_ICON, created: addDays(T, -30) },
+        { id: "run", name: "Correr", icon: DEFAULT_HABIT_ICON, weeklyTarget: 1, created: addDays(T, -30) },
+      ],
+      habitLog: { [other]: ["run"] },
+    },
+  });
+
+  act(() => root.render(<Habits />));
+  expect(host.querySelector("h1 + p")?.textContent).toBe("Hoje: 1 de 2 feitos");
+});
+
+it("muda a frequência pelo menu do hábito", () => {
+  const T = today();
+  const ws = useStore.getState().ws;
+  useStore.setState({
+    ws: {
+      ...ws,
+      habits: [{ id: "run", name: "Correr", icon: DEFAULT_HABIT_ICON, weeklyTarget: 3, created: addDays(T, -30) }],
+      habitLog: {},
+    },
+  });
+
+  act(() => root.render(<Habits />));
+  const menu = host.querySelector<HTMLButtonElement>('[aria-label="Opções de Correr"]')!;
+  act(() => {
+    menu.focus();
+    menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+  const sub = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === "Frequência");
+  expect(sub, "submenu Frequência").toBeDefined();
+  act(() => {
+    sub!.focus();
+    sub!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+  });
+  const radios = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+  expect(radios.map((r) => r.textContent)).toEqual([
+    "Todos os dias",
+    "1 vez por semana",
+    "2 vezes por semana",
+    "3 vezes por semana",
+    "4 vezes por semana",
+    "5 vezes por semana",
+    "6 vezes por semana",
+  ]);
+  expect(radios.find((r) => r.getAttribute("aria-checked") === "true")?.textContent).toBe("3 vezes por semana");
+  act(() => radios[0].click());
+  expect("weeklyTarget" in useStore.getState().ws.habits[0]).toBe(false);
 });

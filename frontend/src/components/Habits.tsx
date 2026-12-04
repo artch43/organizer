@@ -12,6 +12,7 @@ import {
   MoreHorizontal,
   Pencil,
   Plus,
+  Repeat,
   Smile,
   Trash2,
 } from "lucide-react";
@@ -20,15 +21,30 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import type { Habit } from "@/lib/types";
 import { useBackToClose } from "@/lib/backClose";
-import { firstDoneOf, streakOf } from "@/lib/model";
+import {
+  MAX_WEEKLY_TARGET,
+  dayProgress,
+  frequencyLabel,
+  habitStreak,
+  streakPhrase,
+  weekMarks,
+  weeklyTargetOf,
+} from "@/lib/habitWeek";
+import { firstDoneOf } from "@/lib/model";
 import { DEFAULT_HABIT_ICON, DOW, addDays, fmtDate, parseD, uid } from "@/lib/util";
-import { celebrate, deleteHabit, scrollToTop, toggleHabit, useStore } from "@/store";
+import { celebrate, deleteHabit, scrollToTop, setHabitFrequency, toggleHabit, useStore } from "@/store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -38,13 +54,21 @@ import { useToday } from "./common";
 import { HabitStatistics } from "./HabitStatistics";
 import { IconPicker } from "./IconPicker";
 
+/** The choices of frequency, as Select / radio values: "daily", "1" … "6". */
+const FREQUENCIES: (number | null)[] = [null, ...Array.from({ length: MAX_WEEKLY_TARGET }, (_, k) => k + 1)];
+const frequencyValue = (target: number | null) => (target === null ? "daily" : String(target));
+const targetOfValue = (value: string) => (value === "daily" ? null : Number(value));
+
 export function Habits() {
   const habits = useStore((s) => s.ws.habits);
   const T = useToday();
-  const doneToday = useStore((s) => (s.ws.habitLog[T] || []).filter((id) => s.ws.habits.some((h) => h.id === id)).length);
+  const log = useStore((s) => s.ws.habitLog);
+  // A weekly habit whose goal is already met this week counts as done today.
+  const doneToday = dayProgress(habits, log, T).done;
   const mut = useStore((s) => s.mut);
   // A habit is only created once it has a name; the form can be cancelled.
   const [draft, setDraft] = useState<string | null>(null);
+  const [draftTarget, setDraftTarget] = useState<number | null>(null);
   const [showStatistics, setShowStatistics] = useState(false);
   const statisticsButton = useRef<HTMLButtonElement>(null);
   const statisticsHeading = useRef<HTMLHeadingElement>(null);
@@ -64,14 +88,24 @@ export function Habits() {
   }
   useBackToClose(showStatistics, () => changeView(false));
 
-  const add = (name: string) => {
+  const add = (name: string, target: number | null) => {
     const clean = name.trim();
     if (!clean) return;
     mut((w) => {
-      w.habits.push({ id: uid(), name: clean, icon: DEFAULT_HABIT_ICON, created: T });
+      w.habits.push({
+        id: uid(),
+        name: clean,
+        icon: DEFAULT_HABIT_ICON,
+        created: T,
+        ...(target === null ? {} : { weeklyTarget: target }),
+      });
     });
     celebrate(`Hábito “${clean}” criado`, "Toque em Marcar hoje quando fizer.", "acena");
+    closeDraft();
+  };
+  const closeDraft = () => {
     setDraft(null);
+    setDraftTarget(null);
   };
 
   if (showStatistics) {
@@ -111,10 +145,19 @@ export function Habits() {
           </Button>
         </div>
       </div>
-      {draft !== null && <NewHabit name={draft} onNameChange={setDraft} onAdd={add} onCancel={() => setDraft(null)} />}
+      {draft !== null && (
+        <NewHabit
+          name={draft}
+          onNameChange={setDraft}
+          target={draftTarget}
+          onTargetChange={setDraftTarget}
+          onAdd={add}
+          onCancel={closeDraft}
+        />
+      )}
       {habits.length ? (
         <>
-          <HabitLegend />
+          <HabitLegend missed={habits.some((h) => weeklyTargetOf(h) === null)} />
           <Card className="py-2 shadow-card">
             <CardContent className="stagger flex flex-col divide-y px-4">
               {habits.map((h, i) => (
@@ -150,12 +193,15 @@ function HabitRow({ h, T, i }: { h: Habit; T: string; i: number }) {
   const nameRef = useRef<HTMLInputElement>(null);
   const afterMenu = useRef<(() => void) | null>(null);
   const isOn = (d: string) => (log[d] || []).includes(h.id);
+  const target = weeklyTargetOf(h);
   // Red only for past days after the first mark: before it the habit hadn't started (gray); today still has time.
+  // A weekly habit has no "missed" day: any day of the week may be the one.
   const first = firstDoneOf(log, h.id);
-  const missed = (d: string) => !!first && d > first && d < T && !isOn(d);
+  const missed = (d: string) => target === null && !!first && d > first && d < T && !isOn(d);
   // Oldest on the left, today last.
   const week = Array.from({ length: 7 }, (_, k) => addDays(T, k - 6));
-  const streak = streakOf(log, h.id);
+  const streak = habitStreak(h, log, T);
+  const weekDone = target === null ? 0 : weekMarks(log, h.id, T, T);
   const edit = (fn: (x: Habit) => void) => mut((w) => fn(w.habits.find((x) => x.id === h.id)!));
   const on = isOn(T);
   const toggleHistory = () => {
@@ -204,11 +250,18 @@ function HabitRow({ h, T, i }: { h: Habit; T: string; i: number }) {
                 <b key={streak} className="streak-bump inline-block font-semibold text-foreground tabular-nums">
                   {streak}
                 </b>{" "}
-                {streak === 1 ? "dia seguido" : "dias seguidos"}
+                {streakPhrase(streak, target !== null)}
+                {target !== null && " · "}
               </>
-            ) : !first ? (
+            ) : target === null && !first ? (
               "Comece hoje"
             ) : null}
+            {target !== null && (
+              <>
+                {weekDone} de {target} nesta semana
+                {weekDone >= target && " · meta cumprida"}
+              </>
+            )}
           </span>
         </div>
         {/* Phones: on a line of their own under the name, so the name keeps the width. */}
@@ -272,6 +325,24 @@ function HabitRow({ h, T, i }: { h: Habit; T: string; i: number }) {
                   <Smile />
                   Trocar ícone
                 </DropdownMenuItem>
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger>
+                    <Repeat />
+                    Frequência
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent>
+                    <DropdownMenuRadioGroup
+                      value={frequencyValue(target)}
+                      onValueChange={(v) => setHabitFrequency(h.id, targetOfValue(v))}
+                    >
+                      {FREQUENCIES.map((f) => (
+                        <DropdownMenuRadioItem key={frequencyValue(f)} value={frequencyValue(f)}>
+                          {frequencyLabel(f)}
+                        </DropdownMenuRadioItem>
+                      ))}
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
                 <DropdownMenuItem onSelect={toggleHistory}>
                   <HistoryIcon />
                   {history ? "Esconder histórico" : "Ver histórico"}
@@ -364,12 +435,16 @@ function DayDot({
 function NewHabit({
   name,
   onNameChange,
+  target,
+  onTargetChange,
   onAdd,
   onCancel,
 }: {
   name: string;
   onNameChange: (name: string) => void;
-  onAdd: (name: string) => void;
+  target: number | null;
+  onTargetChange: (target: number | null) => void;
+  onAdd: (name: string, target: number | null) => void;
   onCancel: () => void;
 }) {
   return (
@@ -377,7 +452,7 @@ function NewHabit({
       className="flex flex-col gap-3 rounded-2xl border border-primary-strong/40 bg-card p-4 shadow-card sm:flex-row sm:items-end"
       onSubmit={(e) => {
         e.preventDefault();
-        onAdd(name);
+        onAdd(name, target);
       }}
     >
       <label className="flex min-w-0 flex-1 flex-col gap-1.5 text-sm font-medium">
@@ -391,6 +466,25 @@ function NewHabit({
           onKeyDown={(e) => e.key === "Escape" && onCancel()}
         />
       </label>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="new-habit-frequency" className="text-sm font-medium">
+          Frequência
+        </label>
+        <Select value={frequencyValue(target)} onValueChange={(v) => onTargetChange(targetOfValue(v))}>
+          <SelectTrigger id="new-habit-frequency" className="w-full sm:w-52">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              {FREQUENCIES.map((f) => (
+                <SelectItem key={frequencyValue(f)} value={frequencyValue(f)}>
+                  {frequencyLabel(f)}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </div>
       <div className="flex gap-2">
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancelar
@@ -404,7 +498,7 @@ function NewHabit({
 }
 
 /** What the day circles mean, in the same shapes. */
-function HabitLegend() {
+function HabitLegend({ missed }: { missed: boolean }) {
   const item = (dot: React.ReactNode, label: string) => (
     <span className="flex items-center gap-1.5">
       {dot}
@@ -423,7 +517,7 @@ function HabitLegend() {
         </span>,
         "Feito",
       )}
-      {item(<span className="size-3.5 rounded-full border-2 border-dashed border-(--tag-red-fg)/70" />, "Não feito")}
+      {missed && item(<span className="size-3.5 rounded-full border-2 border-dashed border-(--tag-red-fg)/70" />, "Não feito")}
       {item(<span className="size-3.5 rounded-full bg-muted ring-1 ring-border" />, "Sem registro")}
     </p>
   );
