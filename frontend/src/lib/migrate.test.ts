@@ -203,6 +203,17 @@ describe("dados salvos pela versão atual", () => {
   });
 });
 
+describe("hábitos semanais", () => {
+  it("mantém a meta semanal dos hábitos ao normalizar", async () => {
+    const { template } = await import("./template");
+    const w = template();
+    w.habits[0].weeklyTarget = 2;
+    const once = normalizeWorkspace(w);
+    expect(once.habits[0].weeklyTarget).toBe(2);
+    expect(normalizeWorkspace(structuredClone(once))).toEqual(once);
+  });
+});
+
 describe("atualização ao abrir", () => {
   it("é estável: rodar de novo não muda nada (não reenvia tudo à nuvem a cada início)", async () => {
     const { template } = await import("./template");

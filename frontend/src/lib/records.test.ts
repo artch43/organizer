@@ -18,6 +18,14 @@ describe("registros na nuvem", () => {
     expect(back.habitLog).toEqual(ws.habitLog);
   });
 
+  it("leva e traz a meta semanal do hábito", () => {
+    const ws = template();
+    ws.habits[0].weeklyTarget = 3;
+    const back = fromRecords(rowsOf(ws), ws.settings);
+    expect(back.habits.find((h) => h.id === ws.habits[0].id)?.weeklyTarget).toBe(3);
+    for (const h of back.habits.filter((x) => x.id !== ws.habits[0].id)) expect("weeklyTarget" in h).toBe(false);
+  });
+
   it("detecta só o que mudou (immer mantém o resto igual)", () => {
     const ws = template();
     const id = Object.keys(ws.items)[0];
