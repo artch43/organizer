@@ -610,6 +610,7 @@ export function HabitsBlock({ D, isToday }: { D: string; isToday: boolean }) {
           const state = dayStateOf(h, habitLog, D);
           const on = state === "done";
           const target = weeklyTargetOf(h);
+          const marks = target === null ? 0 : weekMarks(habitLog, h.id, D, D);
           const streak = habitStreak(h, habitLog);
           return (
             <li key={h.id} className={cn(i > 0 && "sm:border-t sm:border-border/70")}>
@@ -648,9 +649,9 @@ export function HabitsBlock({ D, isToday }: { D: string; isToday: boolean }) {
                   </span>
                   {target !== null && (
                     <span className="block text-xs text-muted-foreground">
-                      {state === "weekDone"
+                      {state === "weekDone" || marks >= target
                         ? "Meta da semana feita"
-                        : `${weekMarks(habitLog, h.id, D)} de ${target} ${isToday ? "nesta semana" : "na semana"}`}
+                        : `${marks} de ${target} ${isToday ? "nesta semana" : "na semana"}`}
                     </span>
                   )}
                 </span>

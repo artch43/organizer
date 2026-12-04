@@ -70,3 +70,23 @@ it("em outro dia, fala da semana daquele dia", () => {
   expect(buttonOf("Nadar").textContent).toContain("0 de 2 na semana");
   expect(section().textContent).toContain("0 de 3 no dia");
 });
+
+it("toque extra num semanal já cumprido não mostra mais marcas que a meta", () => {
+  const day = addDays(mon, -7 + 3);
+  useStore.setState({ ws: { ...useStore.getState().ws, habitLog: { [addDays(mon, -7)]: ["correr"] } } });
+  act(() => root.render(<HabitsBlock D={day} isToday={false} />));
+  expect(buttonOf("Correr").textContent).toContain("Meta da semana feita");
+  act(() => buttonOf("Correr").click());
+  expect(useStore.getState().ws.habitLog[day]).toContain("correr");
+  expect(buttonOf("Correr").textContent).toContain("Meta da semana feita");
+  expect(buttonOf("Correr").textContent).not.toContain("2 de 1");
+});
+
+it("num dia passado, conta só as marcas até aquele dia", () => {
+  const lastMon = addDays(mon, -7);
+  useStore.setState({
+    ws: { ...useStore.getState().ws, habitLog: { [addDays(lastMon, 1)]: ["nadar"], [addDays(lastMon, 2)]: ["nadar"], [addDays(lastMon, 3)]: ["nadar"] } },
+  });
+  act(() => root.render(<HabitsBlock D={lastMon} isToday={false} />));
+  expect(buttonOf("Nadar").textContent).toContain("0 de 2 na semana");
+});
