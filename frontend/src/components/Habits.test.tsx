@@ -450,3 +450,58 @@ it("mostra a meta de cada semana no histórico do hábito semanal", () => {
   expect(history().querySelector("[data-week]")).toBeNull();
   expect([...history().children].map((c) => c.textContent)).not.toContain("meta");
 });
+
+it("nas estatísticas, o semanal fala em semanas e vezes", () => {
+  const T = today();
+  const mon = weekStartOf(T);
+  const ws = useStore.getState().ws;
+  useStore.setState({
+    ws: {
+      ...ws,
+      habits: [{ id: "run", name: "Correr", icon: DEFAULT_HABIT_ICON, weeklyTarget: 2, created: addDays(mon, -28) }],
+      habitLog: Object.fromEntries([-14, -12, -7, -5].map((offset) => [addDays(mon, offset), ["run"]])),
+    },
+  });
+
+  act(() => root.render(<Habits />));
+  clickButton("Estatísticas");
+  clickButton("30 dias");
+  const report = host.querySelector('[aria-labelledby="habit-breakdown"]');
+  const rowButton = [...(report?.querySelectorAll<HTMLButtonElement>("button[aria-expanded]") ?? [])].find((button) =>
+    button.textContent?.includes("Correr"),
+  );
+  expect(rowButton, "linha de Correr").toBeDefined();
+  expect(rowButton!.textContent).toContain("2 semanas");
+  expect(rowButton!.textContent).not.toContain("dias");
+
+  act(() => rowButton!.click());
+  const details = rowButton!.closest("li")!.querySelector("dl");
+  expect(details, "detalhes da linha").not.toBeNull();
+  expect(details!.textContent).toContain("Vezes cumpridas");
+  expect(details!.textContent).toContain("vezes (2 vezes por semana)");
+  expect(details!.textContent).not.toContain("Dias cumpridos");
+  expect(host.textContent).toContain("Nos hábitos semanais, contamos semanas inteiras.");
+});
+
+it("nas estatísticas, só com hábitos diários não há nota de semanas e os detalhes falam em dias", () => {
+  const T = today();
+  const ws = useStore.getState().ws;
+  useStore.setState({
+    ws: {
+      ...ws,
+      habits: [{ id: "reading", name: "Ler", icon: DEFAULT_HABIT_ICON, created: addDays(T, -10) }],
+      habitLog: { [addDays(T, -1)]: ["reading"] },
+    },
+  });
+
+  act(() => root.render(<Habits />));
+  clickButton("Estatísticas");
+  clickButton("7 dias");
+  const report = host.querySelector('[aria-labelledby="habit-breakdown"]');
+  const rowButton = report?.querySelector<HTMLButtonElement>("button[aria-expanded]");
+  expect(rowButton, "linha de Ler").not.toBeNull();
+  act(() => rowButton!.click());
+  expect(rowButton!.closest("li")!.querySelector("dl")!.textContent).toContain("Dias cumpridos");
+  expect(host.textContent).toContain("O total de dias inclui hoje.");
+  expect(host.textContent).not.toContain("Nos hábitos semanais");
+});

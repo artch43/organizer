@@ -17,6 +17,7 @@ import {
   type HabitRowStatistics,
   type HabitStatus,
 } from "@/lib/habitStatistics";
+import { frequencyLabel, streakNoun, weeklyTargetOf } from "@/lib/habitWeek";
 import type { Habit } from "@/lib/types";
 import { parseD } from "@/lib/util";
 import { cn } from "@/lib/utils";
@@ -169,6 +170,9 @@ export function HabitStatistics({
             {stats.end === today && stats.eligible > 0 && (
               <p className="text-xs text-muted-foreground">O total de dias inclui hoje.</p>
             )}
+            {habits.some((habit) => weeklyTargetOf(habit) !== null) && (
+              <p className="text-xs text-muted-foreground">Nos hábitos semanais, contamos semanas inteiras.</p>
+            )}
           </section>
         </>
       )}
@@ -213,6 +217,7 @@ function HabitReportRow({
 }) {
   const detailsId = useId();
   const { habit, rate, completed, eligible, streak, previousRate } = row;
+  const target = weeklyTargetOf(habit);
   const layout = "flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3.5 py-3 text-left sm:flex-nowrap sm:px-5 sm:py-4";
   const identity = (
     <span className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
@@ -221,7 +226,7 @@ function HabitReportRow({
         <span className="block text-base leading-snug font-bold [overflow-wrap:anywhere]">{habit.name}</span>
         {streak > 0 && (
           <span className="mt-0.5 block text-xs text-muted-foreground tabular-nums">
-            <Flame className="inline size-4 -translate-y-px text-warning" aria-hidden="true" /> Sequência atual de {streak} {streak === 1 ? "dia" : "dias"}
+            <Flame className="inline size-4 -translate-y-px text-warning" aria-hidden="true" /> Sequência atual de {streak} {streakNoun(streak, target !== null)}
           </span>
         )}
       </span>
@@ -283,9 +288,11 @@ function HabitReportRow({
                   </dd>
                 </div>
                 <div>
-                  <dt className="font-semibold">Dias cumpridos</dt>
+                  <dt className="font-semibold">{target === null ? "Dias cumpridos" : "Vezes cumpridas"}</dt>
                   <dd className="mt-1 text-muted-foreground tabular-nums">
-                    {completed} de {eligible} {eligible === 1 ? "dia" : "dias"}
+                    {target === null
+                      ? `${completed} de ${eligible} ${eligible === 1 ? "dia" : "dias"}`
+                      : `${completed} de ${eligible} ${eligible === 1 ? "vez" : "vezes"} (${frequencyLabel(target)})`}
                   </dd>
                 </div>
               </dl>
