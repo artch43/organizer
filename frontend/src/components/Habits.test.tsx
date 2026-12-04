@@ -3,8 +3,9 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { template } from "@/lib/template";
+import { weekStartOf } from "@/lib/habitWeek";
 import { DEFAULT_HABIT_ICON, addDays, today } from "@/lib/util";
-import { useStore } from "@/store";
+import { setHabitFrequency, useStore } from "@/store";
 import { Habits } from "./Habits";
 
 let host: HTMLDivElement;
@@ -13,6 +14,10 @@ let root: Root;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  // Radix Select needs these, which jsdom lacks.
+  Element.prototype.hasPointerCapture ??= () => false;
+  Element.prototype.releasePointerCapture ??= () => {};
+  Element.prototype.scrollIntoView ??= () => {};
   const ws = template();
   ws.habits = [];
   ws.habitLog = {};
@@ -270,4 +275,269 @@ it("oferece a criação de um hábito quando as estatísticas estão vazias e pr
   clickButton("Estatísticas");
   clickButton("Voltar para hábitos");
   expect(host.querySelector<HTMLInputElement>("form input")?.value).toBe("Estudar");
+});
+
+function typeNewHabit(name: string) {
+  clickButton("Novo hábito");
+  const input = host.querySelector<HTMLInputElement>("form input")!;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, name);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+it("cria um hábito semanal escolhendo a frequência", () => {
+  act(() => root.render(<Habits />));
+  typeNewHabit("Correr");
+  expect(host.querySelector('label[for="new-habit-frequency"]')?.textContent).toBe("Frequência");
+  const trigger = host.querySelector<HTMLButtonElement>("#new-habit-frequency")!;
+  act(() => {
+    trigger.focus();
+    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+  const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+    (o) => o.textContent === "3 vezes por semana",
+  );
+  expect(option, "opção 3 vezes por semana").toBeDefined();
+  act(() => option!.click());
+  expect(trigger.textContent).toContain("3 vezes por semana");
+  clickButton("Criar hábito");
+  expect(useStore.getState().ws.habits[0]).toMatchObject({ name: "Correr", weeklyTarget: 3 });
+});
+
+it("cria hábito diário sem o campo de meta", () => {
+  act(() => root.render(<Habits />));
+  typeNewHabit("Ler");
+  expect(host.querySelector("#new-habit-frequency")?.textContent).toContain("Todos os dias");
+  clickButton("Criar hábito");
+  const [habit] = useStore.getState().ws.habits;
+  expect(habit.name).toBe("Ler");
+  expect("weeklyTarget" in habit).toBe(false);
+});
+
+it("mostra a meta da semana na linha e não marca dias como não feitos", () => {
+  const T = today();
+  const mon = weekStartOf(T);
+  const prev = addDays(mon, -7);
+  const ws = useStore.getState().ws;
+  useStore.setState({
+    ws: {
+      ...ws,
+      habits: [{ id: "run", name: "Correr", icon: DEFAULT_HABIT_ICON, weeklyTarget: 3, created: addDays(T, -30) }],
+      habitLog: { [prev]: ["run"], [addDays(prev, 1)]: ["run"], [addDays(prev, 2)]: ["run"], [T]: ["run"] },
+    },
+  });
+
+  act(() => root.render(<Habits />));
+  const row = () => host.querySelector('[data-del="habit:run"]')!;
+  const legend = () => host.querySelector('[aria-label="Legenda"]')!;
+  expect(row().textContent).toContain("1 semana seguida");
+  expect(row().textContent).toContain("1 de 3 nesta semana");
+  const dots = [...row().querySelectorAll('[aria-label="Últimos dias"] button')].map((b) => b.getAttribute("aria-label"));
+  expect(dots).toHaveLength(7);
+  expect(dots.every((label) => !!label)).toBe(true);
+  expect(dots.filter((label) => label!.endsWith(", não feito"))).toHaveLength(0);
+  expect(legend().textContent).not.toContain("Não feito");
+
+  act(() => setHabitFrequency("run", null));
+  expect(row().textContent).toContain("1 dia seguido");
+  expect(row().textContent).not.toContain("nesta semana");
+  expect(legend().textContent).toContain("Não feito");
+});
+
+it("conta o semanal já cumprido como feito no cabeçalho", () => {
+  const T = today();
+  const mon = weekStartOf(T);
+  const other = T === mon ? addDays(mon, 1) : mon;
+  const ws = useStore.getState().ws;
+  useStore.setState({
+    ws: {
+      ...ws,
+      habits: [
+        { id: "read", name: "Ler", icon: DEFAULT_HABIT_ICON, created: addDays(T, -30) },
+        { id: "run", name: "Correr", icon: DEFAULT_HABIT_ICON, weeklyTarget: 1, created: addDays(T, -30) },
+      ],
+      habitLog: { [other]: ["run"] },
+    },
+  });
+
+  act(() => root.render(<Habits />));
+  expect(host.querySelector("h1 + p")?.textContent).toBe("Hoje: 1 de 2 feitos");
+});
+
+it("muda a frequência pelo menu do hábito", () => {
+  const T = today();
+  const ws = useStore.getState().ws;
+  useStore.setState({
+    ws: {
+      ...ws,
+      habits: [{ id: "run", name: "Correr", icon: DEFAULT_HABIT_ICON, weeklyTarget: 3, created: addDays(T, -30) }],
+      habitLog: {},
+    },
+  });
+
+  act(() => root.render(<Habits />));
+  const menu = host.querySelector<HTMLButtonElement>('[aria-label="Opções de Correr"]')!;
+  act(() => {
+    menu.focus();
+    menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+  const sub = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === "Frequência");
+  expect(sub, "submenu Frequência").toBeDefined();
+  act(() => {
+    sub!.focus();
+    sub!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+  });
+  const radios = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+  expect(radios.map((r) => r.textContent)).toEqual([
+    "Todos os dias",
+    "1 vez por semana",
+    "2 vezes por semana",
+    "3 vezes por semana",
+    "4 vezes por semana",
+    "5 vezes por semana",
+    "6 vezes por semana",
+  ]);
+  expect(radios.find((r) => r.getAttribute("aria-checked") === "true")?.textContent).toBe("3 vezes por semana");
+  act(() => radios[0].click());
+  expect("weeklyTarget" in useStore.getState().ws.habits[0]).toBe(false);
+});
+
+it("mostra a meta de cada semana no histórico do hábito semanal", () => {
+  const T = today();
+  const mon = weekStartOf(T);
+  const prev = addDays(mon, -7);
+  localStorage.removeItem("habit-history-run");
+  const ws = useStore.getState().ws;
+  useStore.setState({
+    ws: {
+      ...ws,
+      habits: [{ id: "run", name: "Correr", icon: DEFAULT_HABIT_ICON, weeklyTarget: 3, created: addDays(T, -30) }],
+      habitLog: { [prev]: ["run"], [addDays(prev, 1)]: ["run"], [addDays(prev, 2)]: ["run"], [T]: ["run"] },
+    },
+  });
+
+  act(() => root.render(<Habits />));
+  clickButton("Ver histórico");
+  const history = () => host.querySelector(".cal-enter")!;
+  expect(history(), "grade do histórico").not.toBeNull();
+  expect([...history().children].map((c) => c.textContent)).toContain("meta");
+
+  const current = history().querySelector(`[data-week="${mon}"]`);
+  expect(current?.textContent).toContain("1/3");
+  expect(current?.textContent).toContain("em andamento");
+  expect(current?.querySelector('[aria-hidden="true"]')?.textContent).toBe("1/3");
+  expect(current?.querySelector(".sr-only")?.textContent).toBe(
+    `Semana de ${mon.slice(8, 10)}/${mon.slice(5, 7)}: 1 de 3, em andamento`,
+  );
+
+  const footer = () => history().nextElementSibling!.textContent!;
+  expect(footer()).toMatch(/\d+ dias? marcados? neste mês/);
+  expect(footer()).not.toMatch(/\d+ de \d+ dias/);
+
+  if (prev.slice(0, 7) !== T.slice(0, 7)) {
+    const back = host.querySelector<HTMLButtonElement>('[aria-label="Mês anterior"]');
+    expect(back, "Mês anterior").not.toBeNull();
+    act(() => back!.click());
+  }
+  const past = history().querySelector(`[data-week="${prev}"]`);
+  expect(past?.textContent).toContain("3/3");
+  expect(past?.textContent).toContain("meta cumprida");
+
+  act(() => setHabitFrequency("run", null));
+  expect(history(), "grade do histórico diário").not.toBeNull();
+  expect(history().querySelectorAll("button").length).toBeGreaterThan(0);
+  expect(history().querySelector("[data-week]")).toBeNull();
+  expect([...history().children].map((c) => c.textContent)).not.toContain("meta");
+});
+
+it("nas estatísticas, o semanal fala em semanas e vezes", () => {
+  const T = today();
+  const mon = weekStartOf(T);
+  const ws = useStore.getState().ws;
+  useStore.setState({
+    ws: {
+      ...ws,
+      habits: [{ id: "run", name: "Correr", icon: DEFAULT_HABIT_ICON, weeklyTarget: 2, created: addDays(mon, -28) }],
+      habitLog: Object.fromEntries([-14, -12, -7, -5].map((offset) => [addDays(mon, offset), ["run"]])),
+    },
+  });
+
+  act(() => root.render(<Habits />));
+  clickButton("Estatísticas");
+  clickButton("30 dias");
+  const report = host.querySelector('[aria-labelledby="habit-breakdown"]');
+  const rowButton = [...(report?.querySelectorAll<HTMLButtonElement>("button[aria-expanded]") ?? [])].find((button) =>
+    button.textContent?.includes("Correr"),
+  );
+  expect(rowButton, "linha de Correr").toBeDefined();
+  expect(rowButton!.textContent).toContain("2 semanas");
+  expect(rowButton!.textContent).not.toContain("dias");
+
+  act(() => rowButton!.click());
+  const details = rowButton!.closest("li")!.querySelector("dl");
+  expect(details, "detalhes da linha").not.toBeNull();
+  expect(details!.textContent).toContain("Vezes cumpridas");
+  expect(details!.textContent).toContain("vezes (2 vezes por semana)");
+  expect(details!.textContent).not.toContain("Dias cumpridos");
+  expect(host.textContent).toContain("Nos hábitos semanais, contamos semanas inteiras.");
+});
+
+it("nas estatísticas, só com hábitos diários não há nota de semanas e os detalhes falam em dias", () => {
+  const T = today();
+  const ws = useStore.getState().ws;
+  useStore.setState({
+    ws: {
+      ...ws,
+      habits: [{ id: "reading", name: "Ler", icon: DEFAULT_HABIT_ICON, created: addDays(T, -10) }],
+      habitLog: { [addDays(T, -1)]: ["reading"] },
+    },
+  });
+
+  act(() => root.render(<Habits />));
+  clickButton("Estatísticas");
+  clickButton("7 dias");
+  const report = host.querySelector('[aria-labelledby="habit-breakdown"]');
+  const rowButton = report?.querySelector<HTMLButtonElement>("button[aria-expanded]");
+  expect(rowButton, "linha de Ler").not.toBeNull();
+  act(() => rowButton!.click());
+  expect(rowButton!.closest("li")!.querySelector("dl")!.textContent).toContain("Dias cumpridos");
+  expect(host.textContent).toContain("O total de dias inclui hoje.");
+  expect(host.textContent).not.toContain("Nos hábitos semanais");
+});
+
+// Needs a second day in the week before today, so it cannot run on a Monday.
+it.skipIf(today() === weekStartOf(today()))("não mostra mais marcas que a meta na linha do semanal", () => {
+  const T = today();
+  const ws = useStore.getState().ws;
+  useStore.setState({
+    ws: {
+      ...ws,
+      habits: [{ id: "run", name: "Correr", icon: DEFAULT_HABIT_ICON, weeklyTarget: 1, created: addDays(T, -30) }],
+      habitLog: { [weekStartOf(T)]: ["run"], [T]: ["run"] },
+    },
+  });
+  act(() => root.render(<Habits />));
+  const text = host.querySelector('[data-del="habit:run"]')!.textContent!;
+  expect(text).toContain("1 de 1 nesta semana");
+  expect(text).not.toContain("2 de 1 nesta semana");
+});
+
+it("nas estatísticas, só com hábitos semanais não há nota de que o total inclui hoje", () => {
+  const T = today();
+  const mon = weekStartOf(T);
+  const ws = useStore.getState().ws;
+  useStore.setState({
+    ws: {
+      ...ws,
+      habits: [{ id: "run", name: "Correr", icon: DEFAULT_HABIT_ICON, weeklyTarget: 2, created: addDays(T, -40) }],
+      habitLog: Object.fromEntries([-14, -12, -7, -5].map((offset) => [addDays(mon, offset), ["run"]])),
+    },
+  });
+
+  act(() => root.render(<Habits />));
+  clickButton("Estatísticas");
+  clickButton("30 dias");
+  expect(host.textContent).toContain("Nos hábitos semanais, contamos semanas inteiras.");
+  expect(host.textContent).not.toContain("O total de dias inclui hoje.");
 });

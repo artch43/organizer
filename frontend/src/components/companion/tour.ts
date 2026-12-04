@@ -313,14 +313,14 @@ export const TOUR_BEATS: Beat[] = [
     on: "click",
     target: tab("habit-today"),
     optional: true,
-    text: "Em **Hábitos** você acompanha o que quer fazer todo dia. Fez? É só marcar.",
+    text: "Em **Hábitos** você acompanha o que quer fazer todo dia ou algumas vezes por semana. Fez? É só marcar.",
   },
   {
     page: 3,
     on: "click",
     target: tab("notes"),
     keepClear: BOTTOM_BAR,
-    text: "A sequência conta os dias seguidos, e o histórico mostra o mês inteiro.",
+    text: "A sequência conta os dias (ou as semanas) seguidos, e o histórico mostra o mês inteiro.",
   },
 
   // ---- Notas

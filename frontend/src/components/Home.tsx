@@ -20,7 +20,8 @@ import { useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import type { AlertChannel, Area, Option } from "@/lib/types";
 import { eventsByDay, inArea } from "@/lib/events";
-import { dateOf, firstOptInGroup, groupOf, optOf, statusProp, streakOf } from "@/lib/model";
+import { dateOf, firstOptInGroup, groupOf, optOf, statusProp } from "@/lib/model";
+import { dayProgress, dayStateOf, habitStreak, streakNoun, weekMarks, weeklyTargetOf } from "@/lib/habitWeek";
 import { addDays, fmtDate, parseD, today } from "@/lib/util";
 import { alarmTimes, alarmsBetween, CHANNEL, dayOfMs, hhmm, untilLabel, type Alarm } from "@/lib/alarms";
 import { cloudEnabled } from "@/lib/supabase";
@@ -577,7 +578,7 @@ function Agenda({ T, D, area, now }: { T: string; D: string; area: string; now: 
 }
 
 /** The day's habits: a tap marks one done (or not); each shows its streak. */
-function HabitsBlock({ D, isToday }: { D: string; isToday: boolean }) {
+export function HabitsBlock({ D, isToday }: { D: string; isToday: boolean }) {
   const habits = useStore((s) => s.ws.habits);
   const habitLog = useStore((s) => s.ws.habitLog);
   const page = useStore((s) => s.ws.pages.find((p) => p.type === "habits"));
@@ -594,27 +595,29 @@ function HabitsBlock({ D, isToday }: { D: string; isToday: boolean }) {
         />
       </section>
     );
-  const doneIds = new Set(habitLog[D] ?? []);
-  const done = habits.filter((h) => doneIds.has(h.id)).length;
+  const { done, total } = dayProgress(habits, habitLog, D);
   return (
     <section aria-labelledby="home-habits" className={cn(CARD, "flex min-h-72 flex-col gap-3 p-5 md:p-6")}>
       <BlockHead
         id="home-habits"
         title="Hábitos"
-        meta={`${done} de ${habits.length} ${isToday ? "hoje" : "no dia"}`}
+        meta={`${done} de ${total} ${isToday ? "hoje" : "no dia"}`}
         link={{ label: "Ver hábitos", run: () => go(page.id) }}
       />
       {/* Computer: rows. Phone: tiles side by side. */}
       <ul className="flex flex-col max-sm:grid max-sm:grid-cols-3 max-sm:gap-2.5">
         {habits.map((h, i) => {
-          const on = doneIds.has(h.id);
-          const streak = streakOf(habitLog, h.id);
+          const state = dayStateOf(h, habitLog, D);
+          const on = state === "done";
+          const target = weeklyTargetOf(h);
+          const marks = target === null ? 0 : weekMarks(habitLog, h.id, D, D);
+          const streak = habitStreak(h, habitLog);
           return (
             <li key={h.id} className={cn(i > 0 && "sm:border-t sm:border-border/70")}>
               <button
                 type="button"
                 aria-pressed={on}
-                title={on ? "Desmarcar" : "Marcar como feito"}
+                title={on ? "Desmarcar" : state === "weekDone" ? "Meta da semana feita. Toque para marcar mais uma vez." : "Marcar como feito"}
                 onClick={() => withMotion(() => toggleHabit(h.id, D))}
                 className={cn(
                   "flex w-full items-center gap-2.5 rounded-xl py-3 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:-mx-1 sm:px-1 sm:hover:bg-muted/60",
@@ -625,17 +628,32 @@ function HabitsBlock({ D, isToday }: { D: string; isToday: boolean }) {
                 <span
                   className={cn(
                     "flex size-7 shrink-0 items-center justify-center rounded-lg transition-colors",
-                    on ? "bg-primary text-primary-foreground" : "bg-muted text-foreground",
+                    on
+                      ? "bg-primary text-primary-foreground"
+                      : state === "weekDone"
+                        ? "bg-success/15 text-success"
+                        : "bg-muted text-foreground",
                   )}
                 >
                   {on ? (
                     <Check className="pixel-hop size-4" strokeWidth={2.75} aria-hidden="true" />
+                  ) : state === "weekDone" ? (
+                    <Check className="size-4" strokeWidth={2.75} aria-hidden="true" />
                   ) : (
                     <Glyph icon={h.icon} size="xs" />
                   )}
                 </span>
-                <span className={cn("min-w-0 flex-1 text-sm font-medium sm:truncate", on && "font-semibold text-primary-strong")}>
-                  {h.name}
+                <span className="min-w-0 flex-1">
+                  <span className={cn("block text-sm font-medium sm:truncate", on && "font-semibold text-primary-strong")}>
+                    {h.name}
+                  </span>
+                  {target !== null && (
+                    <span className="block text-xs text-muted-foreground">
+                      {state === "weekDone" || marks >= target
+                        ? "Meta da semana feita"
+                        : `${marks} de ${target} ${isToday ? "nesta semana" : "na semana"}`}
+                    </span>
+                  )}
                 </span>
                 {streak > 0 && (
                   <span
@@ -646,7 +664,7 @@ function HabitsBlock({ D, isToday }: { D: string; isToday: boolean }) {
                   >
                     <Flame className="size-3.5" aria-hidden="true" />
                     {streak}
-                    <span className="max-sm:hidden"> {streak === 1 ? "dia" : "dias"}</span>
+                    <span className="max-sm:hidden"> {streakNoun(streak, target !== null)}</span>
                   </span>
                 )}
               </button>

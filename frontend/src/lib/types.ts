@@ -110,6 +110,8 @@ export interface Habit {
   order?: number;
   /** Day it was created ("YYYY-MM-DD"); days before it are not shown as missed. */
   created?: string;
+  /** Times per week (1–6), any day. Absent = daily. */
+  weeklyTarget?: number;
 }
 export type AreaColor = "coral" | "petrol" | "violet" | "amber" | "green" | "pink" | "sky" | "slate";
 export interface Area {
