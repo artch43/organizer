@@ -6,7 +6,8 @@ import { createElement } from "react";
 import { toast as sonner } from "sonner";
 import type { Area, CalendarEvent, Color, Group, Item, Note, PropValue, Workspace } from "./lib/types";
 import { template, mkDb, DEFAULT_STATUS } from "./lib/template";
-import { applyStatusChange, childrenOf, runReviews, statusProp, streakOf } from "./lib/model";
+import { applyStatusChange, childrenOf, runReviews, statusProp } from "./lib/model";
+import { habitCelebration } from "./lib/habitWeek";
 import { DEFAULT_LIST_ICON, addDays, diffDays, fmtDate, parseD, today, uid } from "./lib/util";
 import { dailyBody, folderList, uniqueTitle } from "./lib/notes";
 import { STORAGE_KEY, workspaceStorage } from "./lib/storage";
@@ -820,13 +821,17 @@ export function toggleHabit(hid: string, day: string) {
   });
   const h = ws().habits.find((x) => x.id === hid);
   if (!wasOn && h && day === today()) {
-    const n = streakOf(ws().habitLog, hid);
-    celebrate(
-      `${h.name}: feito hoje!`,
-      n > 1 ? `${n} dias seguidos. Continue assim!` : "Primeiro dia da sequência.",
-      n > 1 ? "comemora" : "checklist",
-    );
+    const c = habitCelebration(h, ws().habitLog, day);
+    celebrate(c.title, c.text, c.pose);
   }
+}
+export function setHabitFrequency(id: string, target: number | null) {
+  mut((w) => {
+    const h = w.habits.find((x) => x.id === id);
+    if (!h) return;
+    if (target === null) delete h.weeklyTarget;
+    else h.weeklyTarget = target;
+  });
 }
 export const checkReviews = () => mut(runReviews);
 
