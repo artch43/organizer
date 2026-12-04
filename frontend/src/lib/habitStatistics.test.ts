@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getHabitStatistics } from "./habitStatistics";
+import { getHabitStatistics, groupHabitRows, habitStatus, habitTrend, type HabitRowStatistics } from "./habitStatistics";
 import type { Habit } from "./types";
 
 function habit(id: string, created?: string): Habit {
@@ -116,5 +116,36 @@ describe("estatísticas de hábitos", () => {
     expect(result.end).toBe("2024-03-01");
     expect(result.days).toHaveLength(period);
     expect(result.days.at(-2)?.date).toBe("2024-02-29");
+  });
+});
+
+describe("situação e tendência", () => {
+  it("classifica pela porcentagem arredondada que aparece na tela", () => {
+    expect(habitStatus(null)).toBe("noData");
+    expect(habitStatus(0)).toBe("focus");
+    expect(habitStatus(0.494)).toBe("focus");
+    expect(habitStatus(0.495)).toBe("attention");
+    expect(habitStatus(0.794)).toBe("attention");
+    expect(habitStatus(0.795)).toBe("onTrack");
+    expect(habitStatus(1)).toBe("onTrack");
+  });
+
+  it("compara as porcentagens arredondadas com o período anterior", () => {
+    expect(habitTrend(0.8, 0.7)).toBe("up");
+    expect(habitTrend(0.5, 0.65)).toBe("down");
+    expect(habitTrend(0.704, 0.696)).toBe("same");
+    expect(habitTrend(0.5, null)).toBeNull();
+    expect(habitTrend(null, 0.5)).toBeNull();
+  });
+
+  it("agrupa na ordem foco, atenção, em dia e sem dados, omitindo grupos vazios", () => {
+    const row = (id: string, rate: number | null) =>
+      ({ habit: habit(id), rate, completed: 0, eligible: 0, previousRate: null, streak: 0 }) as HabitRowStatistics;
+    const groups = groupHabitRows([row("a", 0.9), row("b", null), row("c", 0.3), row("d", 0.1), row("e", 0.85)]);
+    expect(groups.map(({ status, rows }) => [status, rows.map(({ habit }) => habit.id)])).toEqual([
+      ["focus", ["d", "c"]],
+      ["onTrack", ["e", "a"]],
+      ["noData", ["b"]],
+    ]);
   });
 });

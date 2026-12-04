@@ -107,3 +107,32 @@ export function getHabitStatistics(
     })),
   };
 }
+
+export type HabitStatus = "focus" | "attention" | "onTrack" | "noData";
+export type HabitTrend = "up" | "down" | "same";
+
+const HABIT_STATUS_ORDER: readonly HabitStatus[] = ["focus", "attention", "onTrack", "noData"];
+
+// Compare the percentages as shown on screen, not the raw fractions.
+function percent(rate: number) {
+  return Math.round(rate * 100);
+}
+
+export function habitStatus(rate: number | null): HabitStatus {
+  if (rate === null) return "noData";
+  const value = percent(rate);
+  return value < 50 ? "focus" : value < 80 ? "attention" : "onTrack";
+}
+
+export function habitTrend(rate: number | null, previousRate: number | null): HabitTrend | null {
+  if (rate === null || previousRate === null) return null;
+  const difference = percent(rate) - percent(previousRate);
+  return difference > 0 ? "up" : difference < 0 ? "down" : "same";
+}
+
+export function groupHabitRows(rows: readonly HabitRowStatistics[]): { status: HabitStatus; rows: HabitRowStatistics[] }[] {
+  return HABIT_STATUS_ORDER.map((status) => ({
+    status,
+    rows: rows.filter(({ rate }) => habitStatus(rate) === status).sort((a, b) => (a.rate ?? 0) - (b.rate ?? 0)),
+  })).filter(({ rows }) => rows.length > 0);
+}
