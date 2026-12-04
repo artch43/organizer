@@ -73,12 +73,12 @@ export function weekStatus(
   hid: string,
   target: number,
   monday: string,
-  today: string,
+  onDay: string,
   first: string | null,
 ): WeekStatus | null {
-  if (monday > today) return null;
-  if (weekMarks(log, hid, monday, today) >= target) return "met";
-  if (weekStartOf(today) === monday) return "open";
+  if (monday > onDay) return null;
+  if (weekMarks(log, hid, monday, onDay) >= target) return "met";
+  if (weekStartOf(onDay) === monday) return "open";
   return first !== null && monday > weekStartOf(first) ? "missed" : null;
 }
 

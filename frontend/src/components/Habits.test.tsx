@@ -505,3 +505,39 @@ it("nas estatísticas, só com hábitos diários não há nota de semanas e os d
   expect(host.textContent).toContain("O total de dias inclui hoje.");
   expect(host.textContent).not.toContain("Nos hábitos semanais");
 });
+
+// Needs a second day in the week before today, so it cannot run on a Monday.
+it.skipIf(today() === weekStartOf(today()))("não mostra mais marcas que a meta na linha do semanal", () => {
+  const T = today();
+  const ws = useStore.getState().ws;
+  useStore.setState({
+    ws: {
+      ...ws,
+      habits: [{ id: "run", name: "Correr", icon: DEFAULT_HABIT_ICON, weeklyTarget: 1, created: addDays(T, -30) }],
+      habitLog: { [weekStartOf(T)]: ["run"], [T]: ["run"] },
+    },
+  });
+  act(() => root.render(<Habits />));
+  const text = host.querySelector('[data-del="habit:run"]')!.textContent!;
+  expect(text).toContain("1 de 1 nesta semana");
+  expect(text).not.toContain("2 de 1 nesta semana");
+});
+
+it("nas estatísticas, só com hábitos semanais não há nota de que o total inclui hoje", () => {
+  const T = today();
+  const mon = weekStartOf(T);
+  const ws = useStore.getState().ws;
+  useStore.setState({
+    ws: {
+      ...ws,
+      habits: [{ id: "run", name: "Correr", icon: DEFAULT_HABIT_ICON, weeklyTarget: 2, created: addDays(T, -40) }],
+      habitLog: Object.fromEntries([-14, -12, -7, -5].map((offset) => [addDays(mon, offset), ["run"]])),
+    },
+  });
+
+  act(() => root.render(<Habits />));
+  clickButton("Estatísticas");
+  clickButton("30 dias");
+  expect(host.textContent).toContain("Nos hábitos semanais, contamos semanas inteiras.");
+  expect(host.textContent).not.toContain("O total de dias inclui hoje.");
+});

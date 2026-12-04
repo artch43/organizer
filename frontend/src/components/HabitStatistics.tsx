@@ -167,10 +167,10 @@ export function HabitStatistics({
                 </Card>
               </section>
             ))}
-            {stats.end === today && stats.eligible > 0 && (
+            {stats.end === today && stats.eligible > 0 && stats.habits.some((row) => weeklyTargetOf(row.habit) === null) && (
               <p className="text-xs text-muted-foreground">O total de dias inclui hoje.</p>
             )}
-            {habits.some((habit) => weeklyTargetOf(habit) !== null) && (
+            {stats.habits.some((row) => weeklyTargetOf(row.habit) !== null) && (
               <p className="text-xs text-muted-foreground">Nos hábitos semanais, contamos semanas inteiras.</p>
             )}
           </section>

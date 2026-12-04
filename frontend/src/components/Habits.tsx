@@ -91,6 +91,11 @@ export function Habits() {
   }
   useBackToClose(showStatistics, () => changeView(false));
 
+  const closeDraft = () => {
+    setDraft(null);
+    setDraftTarget(null);
+  };
+
   const add = (name: string, target: number | null) => {
     const clean = name.trim();
     if (!clean) return;
@@ -105,10 +110,6 @@ export function Habits() {
     });
     celebrate(`Hábito “${clean}” criado`, "Toque em Marcar hoje quando fizer.", "acena");
     closeDraft();
-  };
-  const closeDraft = () => {
-    setDraft(null);
-    setDraftTarget(null);
   };
 
   if (showStatistics) {
@@ -261,7 +262,7 @@ function HabitRow({ h, T, i }: { h: Habit; T: string; i: number }) {
             ) : null}
             {target !== null && (
               <>
-                {weekDone} de {target} nesta semana
+                {Math.min(weekDone, target)} de {target} nesta semana
                 {weekDone >= target && " · meta cumprida"}
               </>
             )}
@@ -559,7 +560,7 @@ function WeekCell({ monday, status, count, target }: { monday: string; status: W
     <span data-week={monday} className="flex h-8 items-center justify-center self-center">
       {status && (
         <span
-          className={cn("flex h-8 w-9 items-center justify-center rounded-full text-[11px] tabular-nums", WEEK_SHAPE[status])}
+          className={cn("flex h-8 w-8 items-center justify-center rounded-full text-[10px] tabular-nums sm:w-9 sm:text-[11px]", WEEK_SHAPE[status])}
         >
           <span aria-hidden="true">
             {count}/{target}
@@ -631,7 +632,7 @@ function History({
     }).flat();
   }
   return (
-    <div className="flex w-max flex-col gap-2 rounded-xl bg-muted/40 p-3 sm:ml-14">
+    <div className={cn("flex w-max flex-col gap-2 rounded-xl bg-muted/40 sm:ml-14 sm:p-3", week ? "p-2" : "p-3")}>
       <div className="flex items-center justify-between gap-2">
         <Button variant="ghost" size="icon-sm" aria-label="Mês anterior" onClick={() => shift(-1)}>
           <ChevronLeft />
@@ -646,8 +647,10 @@ function History({
       <div
         key={month}
         className={cn(
-          "cal-enter grid w-max gap-1.5 text-center text-xs text-muted-foreground",
-          week ? "grid-cols-8" : "grid-cols-7",
+          "cal-enter grid w-max text-center text-xs text-muted-foreground",
+          week
+            ? "grid-cols-[repeat(8,2rem)] gap-x-0.5 gap-y-1.5 sm:grid-cols-[repeat(8,2.25rem)] sm:gap-1.5"
+            : "grid-cols-7 gap-1.5",
         )}
       >
         {["seg", "ter", "qua", "qui", "sex", "sáb", "dom"].map((d) => (
@@ -655,7 +658,7 @@ function History({
             {d}
           </span>
         ))}
-        {week && <span className="w-9">meta</span>}
+        {week && <span className="w-8 sm:w-9">meta</span>}
         {cells}
       </div>
       <p className="text-center text-sm text-muted-foreground">
