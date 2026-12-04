@@ -136,3 +136,9 @@ export function groupHabitRows(rows: readonly HabitRowStatistics[]): { status: H
     rows: rows.filter(({ rate }) => habitStatus(rate) === status).sort((a, b) => (a.rate ?? 0) - (b.rate ?? 0)),
   })).filter(({ rows }) => rows.length > 0);
 }
+
+// A habit whose only eligible day is today and is still unmarked has no real result yet.
+export function withoutTodayOnlyRows(rows: HabitRowStatistics[], end: string, today: string): HabitRowStatistics[] {
+  if (end !== today) return rows;
+  return rows.map((row) => (row.eligible === 1 && row.completed === 0 ? { ...row, rate: null, previousRate: null } : row));
+}

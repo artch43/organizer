@@ -117,6 +117,9 @@ it("resume o período no topo e compara com o período anterior", () => {
   expect(summary?.textContent).toContain("nos últimos 7 dias");
   expect(summary?.textContent).toContain("antes 29%");
   expect(summary?.textContent).toContain("subiu de 29% para 71%");
+  const heading = host.querySelector("h2#habit-summary");
+  expect(heading?.textContent).toContain("71%");
+  expect(heading?.textContent).toContain("nos últimos 7 dias");
   expect(host.textContent).not.toContain("Total no período");
 });
 
@@ -187,11 +190,14 @@ it("mostra o progresso de cada hábito e abre somente os detalhes do hábito esc
   expect(reading?.textContent).toContain("14%");
   expect(walking?.textContent).toContain("50%");
   expect(walking?.textContent).toContain("sem comparação");
-  expect(reading?.closest("li")?.querySelector('[data-slot="progress"]')?.getAttribute("aria-valuenow")).toBe("14");
+  const bar = reading?.closest("li")?.querySelector('[data-slot="progress"]');
+  expect(bar?.getAttribute("aria-valuenow")).toBe("14");
+  expect(bar?.getAttribute("aria-hidden")).toBe("true");
   const noData = [...(report?.querySelectorAll("section") ?? [])].find((section) =>
     section.querySelector("h3")?.textContent?.includes("Sem dados no período"),
   );
   expect(noData?.textContent).toContain("Dormir cedo");
+  expect(noData?.querySelector("li")?.textContent).not.toContain("Sem dados no período");
   expect(noData?.querySelector('[data-slot="progress"]')).toBeNull();
   expect(reading?.getAttribute("aria-expanded")).toBe("false");
 
@@ -202,6 +208,49 @@ it("mostra o progresso de cada hábito e abre somente os detalhes do hábito esc
   act(() => walking?.click());
   expect(details(reading)?.hidden).toBe(true);
   expect([...details(walking)!.querySelectorAll("time")].map(({ dateTime }) => dateTime)).toEqual([yesterday]);
+});
+
+it("não manda para o foco um hábito cujo único dia elegível é hoje e ainda não foi marcado", () => {
+  const day = today();
+  const ws = useStore.getState().ws;
+  useStore.setState({
+    ws: { ...ws, habits: [{ id: "new", name: "Meditar", icon: DEFAULT_HABIT_ICON, created: day }], habitLog: {} },
+  });
+
+  act(() => root.render(<Habits />));
+  clickButton("Estatísticas");
+  clickButton("7 dias");
+  const report = host.querySelector('[aria-labelledby="habit-breakdown"]');
+  expect([...(report?.querySelectorAll("h3") ?? [])].map((h) => h.textContent)).toEqual(["Sem dados no período"]);
+  expect(report?.querySelector("li")?.textContent).toContain("Meditar");
+});
+
+it("descreve por extenso a tendência de cada hábito para leitores de tela", () => {
+  const day = today();
+  const ws = useStore.getState().ws;
+  const habitLog: Record<string, string[]> = {};
+  const mark = (offset: number, id: string) => (habitLog[addDays(day, -offset)] = [...(habitLog[addDays(day, -offset)] ?? []), id]);
+  for (const offset of [0, 1]) mark(offset, "down");
+  for (const offset of [7, 8, 9, 10, 11, 12]) mark(offset, "down");
+  for (const offset of [0, 1, 7, 8]) mark(offset, "same");
+  useStore.setState({
+    ws: {
+      ...ws,
+      habits: [
+        { id: "down", name: "Correr", icon: DEFAULT_HABIT_ICON, created: addDays(day, -20) },
+        { id: "same", name: "Estudar", icon: DEFAULT_HABIT_ICON, created: addDays(day, -20) },
+      ],
+      habitLog,
+    },
+  });
+
+  act(() => root.render(<Habits />));
+  clickButton("Estatísticas");
+  clickButton("7 dias");
+  const text = (name: string) =>
+    [...host.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")].find((b) => b.textContent?.includes(name))?.textContent;
+  expect(text("Correr")).toContain("caiu de 86% para 29%");
+  expect(text("Estudar")).toContain("igual ao período anterior, 29%");
 });
 
 it("oferece a criação de um hábito quando as estatísticas estão vazias e preserva o rascunho ao consultar o painel", () => {

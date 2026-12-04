@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getHabitStatistics, groupHabitRows, habitStatus, habitTrend, type HabitRowStatistics } from "./habitStatistics";
+import { getHabitStatistics, groupHabitRows, withoutTodayOnlyRows, habitStatus, habitTrend, type HabitRowStatistics } from "./habitStatistics";
 import type { Habit } from "./types";
 
 function habit(id: string, created?: string): Habit {
@@ -141,11 +141,24 @@ describe("situação e tendência", () => {
   it("agrupa na ordem foco, atenção, em dia e sem dados, omitindo grupos vazios", () => {
     const row = (id: string, rate: number | null) =>
       ({ habit: habit(id), rate, completed: 0, eligible: 0, previousRate: null, streak: 0 }) as HabitRowStatistics;
-    const groups = groupHabitRows([row("a", 0.9), row("b", null), row("c", 0.3), row("d", 0.1), row("e", 0.85)]);
+    const groups = groupHabitRows([row("a", 0.9), row("b", null), row("c", 0.3), row("d", 0.1), row("e", 0.85), row("f", 0.6)]);
     expect(groups.map(({ status, rows }) => [status, rows.map(({ habit }) => habit.id)])).toEqual([
       ["focus", ["d", "c"]],
+      ["attention", ["f"]],
       ["onTrack", ["e", "a"]],
       ["noData", ["b"]],
     ]);
+  });
+
+  it("trata como sem dados o hábito cujo único dia elegível é hoje e ainda não foi marcado", () => {
+    const row = (id: string, completed: number, eligible: number) =>
+      ({ habit: habit(id), rate: completed / eligible, completed, eligible, previousRate: 0.5, streak: 0 }) as HabitRowStatistics;
+    const rows = [row("novo", 0, 1), row("marcado", 1, 1), row("antigo", 0, 3)];
+    expect(withoutTodayOnlyRows(rows, "2026-11-20", "2026-11-20").map(({ rate, previousRate }) => [rate, previousRate])).toEqual([
+      [null, null],
+      [1, 0.5],
+      [0, 0.5],
+    ]);
+    expect(withoutTodayOnlyRows(rows, "2026-11-19", "2026-11-20")).toBe(rows);
   });
 });

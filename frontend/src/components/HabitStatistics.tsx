@@ -11,6 +11,7 @@ import {
   groupHabitRows,
   habitStatus,
   habitTrend,
+  withoutTodayOnlyRows,
   type HabitDateRange,
   type HabitPeriod,
   type HabitRowStatistics,
@@ -50,7 +51,7 @@ export function HabitStatistics({
   const [openHabitId, setOpenHabitId] = useState<string | null>(null);
   const log = useStore((s) => s.ws.habitLog);
   const stats = useMemo(() => getHabitStatistics(habits, log, today, period), [habits, log, today, period]);
-  const groups = groupHabitRows(stats.habits);
+  const groups = groupHabitRows(withoutTodayOnlyRows(stats.habits, stats.end, today));
   const startDate = stats.start.slice(0, 4) === stats.end.slice(0, 4) ? shortDate : fullDate;
   const recentDates: string[] = [];
   if (openHabitId) {
@@ -123,15 +124,19 @@ export function HabitStatistics({
           {stats.rate !== null && (
             <section aria-labelledby="habit-summary">
               <Card className="gap-1 px-4 py-5 sm:px-6">
-                <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                  <p className="text-4xl font-extrabold tabular-nums">{percent.format(stats.rate)}</p>
-                  <HabitTrendLabel rate={stats.rate} previousRate={stats.previousRate} />
+                <div className="grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-1">
+                  <h2 id="habit-summary" className="contents">
+                    <span className="col-start-1 row-start-1 text-4xl font-extrabold tabular-nums">{percent.format(stats.rate)}</span>
+                    <span className="col-span-2 row-start-2 text-sm font-medium text-muted-foreground md:text-base">
+                      {typeof period === "number"
+                        ? `dos hábitos cumpridos nos últimos ${period} dias`
+                        : "dos hábitos cumpridos no período escolhido"}
+                    </span>
+                  </h2>
+                  <div className="col-start-2 row-start-1">
+                    <HabitTrendLabel rate={stats.rate} previousRate={stats.previousRate} />
+                  </div>
                 </div>
-                <h2 id="habit-summary" className="text-sm font-medium text-muted-foreground md:text-base">
-                  {typeof period === "number"
-                    ? `dos hábitos cumpridos nos últimos ${period} dias`
-                    : "dos hábitos cumpridos no período escolhido"}
-                </h2>
               </Card>
             </section>
           )}
@@ -228,7 +233,6 @@ function HabitReportRow({
       {rate === null ? (
         <div className={layout}>
           {identity}
-          <span className="shrink-0 text-right text-xs text-muted-foreground sm:pr-8">Sem dados no período</span>
         </div>
       ) : (
         <>
@@ -247,8 +251,8 @@ function HabitReportRow({
             <span className="order-3 flex w-full items-center gap-3 sm:order-none sm:w-auto sm:gap-4">
               <Progress
                 value={Math.round(rate * 100)}
-                aria-label={`Conclusão de ${habit.name}`}
-                className={cn("w-20 bg-muted sm:w-32", statusCopy[habitStatus(rate)].bar)}
+                aria-hidden="true"
+                className={cn("h-2.5 w-20 bg-transparent ring-1 ring-(--input) ring-inset sm:w-32", statusCopy[habitStatus(rate)].bar)}
               />
               <span className="text-base font-bold tabular-nums">{percent.format(rate)}</span>
               <HabitTrendLabel rate={rate} previousRate={previousRate} />

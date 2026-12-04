@@ -47,7 +47,8 @@ Decisão da pessoa: abordagem 1 com a 3 abaixo do resumo.
 ```
 
 - **Resumo:** taxa geral do período (`stats.rate`) em destaque, frase com o período ("nos últimos 30 dias" ou
-  as datas do período personalizado) e a tendência contra `stats.previousRate`. Substitui o rodapé
+  as datas do período personalizado; neste caso a frase diz "no período escolhido", pois as datas já aparecem na
+  linha de cabeçalho acima dela) e a tendência contra `stats.previousRate`. Substitui o rodapé
   "Total no período".
 - **Tendência:** seta (▲ subiu, ▼ caiu, = igual, comparando em pontos percentuais arredondados) + "antes X%".
   Sem período anterior com dados: "sem comparação". O texto acessível diz por extenso
