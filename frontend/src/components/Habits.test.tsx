@@ -402,3 +402,51 @@ it("muda a frequência pelo menu do hábito", () => {
   act(() => radios[0].click());
   expect("weeklyTarget" in useStore.getState().ws.habits[0]).toBe(false);
 });
+
+it("mostra a meta de cada semana no histórico do hábito semanal", () => {
+  const T = today();
+  const mon = weekStartOf(T);
+  const prev = addDays(mon, -7);
+  localStorage.removeItem("habit-history-run");
+  const ws = useStore.getState().ws;
+  useStore.setState({
+    ws: {
+      ...ws,
+      habits: [{ id: "run", name: "Correr", icon: DEFAULT_HABIT_ICON, weeklyTarget: 3, created: addDays(T, -30) }],
+      habitLog: { [prev]: ["run"], [addDays(prev, 1)]: ["run"], [addDays(prev, 2)]: ["run"], [T]: ["run"] },
+    },
+  });
+
+  act(() => root.render(<Habits />));
+  clickButton("Ver histórico");
+  const history = () => host.querySelector(".cal-enter")!;
+  expect(history(), "grade do histórico").not.toBeNull();
+  expect([...history().children].map((c) => c.textContent)).toContain("meta");
+
+  const current = history().querySelector(`[data-week="${mon}"]`);
+  expect(current?.textContent).toContain("1/3");
+  expect(current?.textContent).toContain("em andamento");
+  expect(current?.querySelector('[aria-hidden="true"]')?.textContent).toBe("1/3");
+  expect(current?.querySelector(".sr-only")?.textContent).toBe(
+    `Semana de ${mon.slice(8, 10)}/${mon.slice(5, 7)}: 1 de 3, em andamento`,
+  );
+
+  const footer = () => history().nextElementSibling!.textContent!;
+  expect(footer()).toMatch(/\d+ dias? marcados? neste mês/);
+  expect(footer()).not.toMatch(/\d+ de \d+ dias/);
+
+  if (prev.slice(0, 7) !== T.slice(0, 7)) {
+    const back = host.querySelector<HTMLButtonElement>('[aria-label="Mês anterior"]');
+    expect(back, "Mês anterior").not.toBeNull();
+    act(() => back!.click());
+  }
+  const past = history().querySelector(`[data-week="${prev}"]`);
+  expect(past?.textContent).toContain("3/3");
+  expect(past?.textContent).toContain("meta cumprida");
+
+  act(() => setHabitFrequency("run", null));
+  expect(history(), "grade do histórico diário").not.toBeNull();
+  expect(history().querySelectorAll("button").length).toBeGreaterThan(0);
+  expect(history().querySelector("[data-week]")).toBeNull();
+  expect([...history().children].map((c) => c.textContent)).not.toContain("meta");
+});

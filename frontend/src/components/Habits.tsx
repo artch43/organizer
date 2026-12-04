@@ -40,7 +40,10 @@ import {
   habitStreak,
   streakPhrase,
   weekMarks,
+  weekStartOf,
+  weekStatus,
   weeklyTargetOf,
+  type WeekStatus,
 } from "@/lib/habitWeek";
 import { firstDoneOf } from "@/lib/model";
 import { DEFAULT_HABIT_ICON, DOW, addDays, fmtDate, parseD, uid } from "@/lib/util";
@@ -383,7 +386,23 @@ function HabitRow({ h, T, i }: { h: Habit; T: string; i: number }) {
           {history ? "Esconder histórico" : "Ver histórico"}
         </button>
       </div>
-      {history && <History T={T} isOn={isOn} missed={missed} onToggle={(d) => toggleHabit(h.id, d)} />}
+      {history && (
+        <History
+          T={T}
+          isOn={isOn}
+          missed={missed}
+          onToggle={(d) => toggleHabit(h.id, d)}
+          week={
+            target === null
+              ? undefined
+              : {
+                  status: (monday) => weekStatus(log, h.id, target, monday, T, first),
+                  count: (monday) => weekMarks(log, h.id, monday, T),
+                  target,
+                }
+          }
+        />
+      )}
     </div>
   );
 }
@@ -523,17 +542,51 @@ function HabitLegend({ missed }: { missed: boolean }) {
   );
 }
 
-/** A month calendar of the habit, Monday first: look back month by month and fix a missed mark. */
+const WEEK_SHAPE: Record<WeekStatus, string> = {
+  met: "bg-success text-white dark:text-background",
+  missed: "border-2 border-dashed border-(--tag-red-fg)/70 text-(--tag-red-fg)",
+  open: "bg-muted text-muted-foreground",
+};
+const WEEK_WORDS: Record<WeekStatus, string> = {
+  met: "meta cumprida",
+  missed: "meta não cumprida",
+  open: "em andamento",
+};
+
+/** The goal column of a weekly habit's history: how many marks the week starting `monday` got. */
+function WeekCell({ monday, status, count, target }: { monday: string; status: WeekStatus | null; count: number; target: number }) {
+  return (
+    <span data-week={monday} className="flex h-8 items-center justify-center self-center">
+      {status && (
+        <span
+          className={cn("flex h-8 w-9 items-center justify-center rounded-full text-[11px] tabular-nums", WEEK_SHAPE[status])}
+        >
+          <span aria-hidden="true">
+            {count}/{target}
+          </span>
+          <span className="sr-only">
+            Semana de {monday.slice(8, 10)}/{monday.slice(5, 7)}: {count} de {target}, {WEEK_WORDS[status]}
+          </span>
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** A month calendar of the habit, Monday first: look back month by month and fix a missed mark.
+ *  A weekly habit (`week`) gets an extra column with each week's marks against its goal. */
 function History({
   T,
   isOn,
   missed,
   onToggle,
+  week,
 }: {
   T: string;
   isOn: (d: string) => boolean;
   missed: (d: string) => boolean;
   onToggle: (d: string) => void;
+  week?: { status: (monday: string) => WeekStatus | null; count: (monday: string) => number; target: number };
 }) {
   const thisMonth = T.slice(0, 7) + "-01";
   const [month, setMonth] = useState(thisMonth);
@@ -550,6 +603,33 @@ function History({
   const done = past.filter(isOn).length;
   const label = first.toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
   const title = label.charAt(0).toUpperCase() + label.slice(1);
+  const blank = (key: string) => <span key={key} className="size-8 sm:size-9" />;
+  const dayCell = (d: string) =>
+    d > T ? (
+      <span
+        key={d}
+        className="flex size-8 items-center justify-center rounded-full text-xs text-muted-foreground/50 tabular-nums sm:size-9"
+      >
+        {parseD(d).getDate()}
+      </span>
+    ) : (
+      <DayDot key={d} day={d} on={isOn(d)} today={d === T} missed={missed(d)} onClick={() => onToggle(d)} />
+    );
+  let cells: React.ReactNode[] = [...Array.from({ length: lead }, (_, k) => blank("x" + k)), ...days.map(dayCell)];
+  if (week) {
+    // Rows of 7 (padded at the end too), each followed by the goal cell of its week.
+    const rows = Math.ceil(cells.length / 7);
+    const firstMonday = weekStartOf(month);
+    cells = Array.from({ length: rows }, (_, r) => {
+      const monday = addDays(firstMonday, 7 * r);
+      const row = cells.slice(7 * r, 7 * r + 7);
+      while (row.length < 7) row.push(blank("y" + row.length));
+      return [
+        ...row,
+        <WeekCell key={"w" + monday} monday={monday} status={week.status(monday)} count={week.count(monday)} target={week.target} />,
+      ];
+    }).flat();
+  }
   return (
     <div className="flex w-max flex-col gap-2 rounded-xl bg-muted/40 p-3 sm:ml-14">
       <div className="flex items-center justify-between gap-2">
@@ -563,34 +643,34 @@ function History({
           <ChevronRight />
         </Button>
       </div>
-      <div key={month} className="cal-enter grid w-max grid-cols-7 gap-1.5 text-center text-xs text-muted-foreground">
+      <div
+        key={month}
+        className={cn(
+          "cal-enter grid w-max gap-1.5 text-center text-xs text-muted-foreground",
+          week ? "grid-cols-8" : "grid-cols-7",
+        )}
+      >
         {["seg", "ter", "qua", "qui", "sex", "sáb", "dom"].map((d) => (
           <span key={d} className="w-8 sm:w-9">
             {d}
           </span>
         ))}
-        {Array.from({ length: lead }, (_, k) => (
-          <span key={"x" + k} className="size-8 sm:size-9" />
-        ))}
-        {days.map((d) =>
-          d > T ? (
-            <span
-              key={d}
-              className="flex size-8 items-center justify-center rounded-full text-xs text-muted-foreground/50 tabular-nums sm:size-9"
-            >
-              {parseD(d).getDate()}
-            </span>
-          ) : (
-            <DayDot key={d} day={d} on={isOn(d)} today={d === T} missed={missed(d)} onClick={() => onToggle(d)} />
-          ),
-        )}
+        {week && <span className="w-9">meta</span>}
+        {cells}
       </div>
       <p className="text-center text-sm text-muted-foreground">
         {past.length ? (
-          <>
-            <span className="font-semibold text-foreground tabular-nums">{done}</span> de {past.length}{" "}
-            {past.length === 1 ? "dia" : "dias"} {month === thisMonth ? "neste mês" : "no mês"}
-          </>
+          week ? (
+            <>
+              <span className="font-semibold text-foreground tabular-nums">{done}</span>{" "}
+              {done === 1 ? "dia marcado" : "dias marcados"} {month === thisMonth ? "neste mês" : "no mês"}
+            </>
+          ) : (
+            <>
+              <span className="font-semibold text-foreground tabular-nums">{done}</span> de {past.length}{" "}
+              {past.length === 1 ? "dia" : "dias"} {month === thisMonth ? "neste mês" : "no mês"}
+            </>
+          )
         ) : (
           "Este mês ainda não começou."
         )}
