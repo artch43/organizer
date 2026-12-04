@@ -333,7 +333,10 @@ it("mostra a meta da semana na linha e não marca dias como não feitos", () => 
   const legend = () => host.querySelector('[aria-label="Legenda"]')!;
   expect(row().textContent).toContain("1 semana seguida");
   expect(row().textContent).toContain("1 de 3 nesta semana");
-  expect([...row().querySelectorAll("button")].filter((b) => b.ariaLabel?.endsWith(", não feito"))).toHaveLength(0);
+  const dots = [...row().querySelectorAll('[aria-label="Últimos dias"] button')].map((b) => b.getAttribute("aria-label"));
+  expect(dots).toHaveLength(7);
+  expect(dots.every((label) => !!label)).toBe(true);
+  expect(dots.filter((label) => label!.endsWith(", não feito"))).toHaveLength(0);
   expect(legend().textContent).not.toContain("Não feito");
 
   act(() => setHabitFrequency("run", null));
