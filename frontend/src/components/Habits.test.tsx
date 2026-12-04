@@ -51,11 +51,14 @@ it("abre as estatísticas, altera o intervalo consultado e devolve o foco ao vol
   clickButton("Estatísticas");
   expect(host.querySelector("h1")?.textContent).toBe("Estatísticas de hábitos");
   expect(document.activeElement).toBe(host.querySelector("h1"));
-  expect(host.textContent).toContain("2 de 30 marcações");
+  const summary = () => host.querySelector('[aria-labelledby="habit-summary"]')?.textContent;
+  expect(summary()).toContain("7%");
+  expect(summary()).toContain("nos últimos 30 dias");
 
   expect(clickButton("7 dias")?.getAttribute("aria-pressed")).toBe("true");
-  expect(host.textContent).toContain("1 de 7 marcações");
-  expect(host.textContent).not.toContain("2 de 30 marcações");
+  expect(summary()).toContain("14%");
+  expect(summary()).toContain("nos últimos 7 dias");
+  expect(summary()).not.toContain("nos últimos 30 dias");
 
   clickButton("Voltar para hábitos");
   expect(host.querySelector("h1")?.textContent).toBe("Hábitos");
@@ -91,6 +94,62 @@ it("aplica um intervalo personalizado, incluindo a data final", () => {
   expect(host.textContent).toContain("1 de 3 dias");
   clickButton("7 dias");
   expect(host.textContent).toContain("2 de 7 dias");
+});
+
+it("resume o período no topo e compara com o período anterior", () => {
+  const day = today();
+  const ws = useStore.getState().ws;
+  const habitLog: Record<string, string[]> = {};
+  for (const offset of [0, 1, 2, 3, 4, 7, 8]) habitLog[addDays(day, -offset)] = ["reading"];
+  useStore.setState({
+    ws: {
+      ...ws,
+      habits: [{ id: "reading", name: "Ler", icon: DEFAULT_HABIT_ICON, created: addDays(day, -20) }],
+      habitLog,
+    },
+  });
+
+  act(() => root.render(<Habits />));
+  clickButton("Estatísticas");
+  clickButton("7 dias");
+  const summary = host.querySelector('[aria-labelledby="habit-summary"]');
+  expect(summary?.textContent).toContain("71%");
+  expect(summary?.textContent).toContain("nos últimos 7 dias");
+  expect(summary?.textContent).toContain("antes 29%");
+  expect(summary?.textContent).toContain("subiu de 29% para 71%");
+  expect(host.textContent).not.toContain("Total no período");
+});
+
+it("descreve o período personalizado sem falar em últimos dias", () => {
+  const day = today();
+  const start = addDays(day, -8);
+  const end = addDays(day, -6);
+  const ws = useStore.getState().ws;
+  useStore.setState({
+    ws: {
+      ...ws,
+      habits: [{ id: "reading", name: "Ler", icon: DEFAULT_HABIT_ICON, created: start }],
+      habitLog: { [end]: ["reading"] },
+    },
+  });
+
+  act(() => root.render(<Habits />));
+  clickButton("Estatísticas");
+  clickButton("Escolher período");
+  const picker = document.querySelector('[aria-label="Período personalizado"]');
+  const fields = picker!.querySelectorAll<HTMLInputElement>('input[type="date"]');
+  const setDate = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  for (const [index, value] of [start, end].entries()) {
+    act(() => {
+      setDate.call(fields[index], value);
+      fields[index].dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
+  act(() => picker!.querySelector("button")!.click());
+  const summary = host.querySelector('[aria-labelledby="habit-summary"]');
+  expect(summary?.textContent).toContain("no período escolhido");
+  expect(summary?.textContent).not.toContain("últimos");
+  expect(summary?.textContent).toContain("sem comparação");
 });
 
 it("mostra o progresso de cada hábito e abre somente os detalhes do hábito escolhido", () => {

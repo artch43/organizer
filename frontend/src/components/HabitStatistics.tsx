@@ -1,11 +1,17 @@
 import { useId, useMemo, useState, type Ref } from "react";
-import { ArrowLeft, CalendarDays, ChevronDown, Plus, Sprout } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, CalendarDays, ChevronDown, Equal, Plus, Sprout } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { getHabitStatistics, type HabitDateRange, type HabitPeriod, type HabitRowStatistics } from "@/lib/habitStatistics";
+import {
+  getHabitStatistics,
+  habitTrend,
+  type HabitDateRange,
+  type HabitPeriod,
+  type HabitRowStatistics,
+} from "@/lib/habitStatistics";
 import type { Habit } from "@/lib/types";
 import { parseD } from "@/lib/util";
 import { cn } from "@/lib/utils";
@@ -103,47 +109,74 @@ export function HabitStatistics({
           </EmptyContent>
         </Empty>
       ) : (
-        <section aria-labelledby="habit-breakdown" className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-            <h2 id="habit-breakdown" className="text-xl font-bold tracking-tight">
-              Progresso por hábito
-            </h2>
-            {rows.filter(({ rate }) => rate !== null).length > 1 && (
-              <p className="text-sm text-muted-foreground">Menor taxa de conclusão primeiro</p>
-            )}
-          </div>
-          <Card className="gap-0 py-0">
-            <ul className="divide-y divide-border">
-              {rows.map((row) => (
-                <HabitReportRow
-                  key={row.habit.id}
-                  row={row}
-                  open={row.habit.id === openHabitId}
-                  onToggle={() => setOpenHabitId((current) => (current === row.habit.id ? null : row.habit.id))}
-                  recentDates={row.habit.id === openHabitId ? recentDates : []}
-                  year={stats.end.slice(0, 4)}
-                />
-              ))}
-            </ul>
-            {stats.rate !== null && (
-              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-border bg-muted/45 px-3.5 py-3 text-sm sm:px-5">
-                <p className="font-semibold">Total no período</p>
-                <p className="text-muted-foreground tabular-nums">
-                  <strong className="font-bold text-foreground">
-                    {stats.completed} de {stats.eligible} marcações possíveis
-                  </strong>
-                  {" · "}
-                  {percent.format(stats.rate)}
-                </p>
-              </div>
-            )}
-          </Card>
-          {stats.end === today && stats.eligible > 0 && (
-            <p className="text-xs text-muted-foreground">O total de dias inclui hoje.</p>
+        <>
+          {stats.rate !== null && (
+            <section aria-labelledby="habit-summary">
+              <Card className="gap-1 px-4 py-5 sm:px-6">
+                <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                  <p className="text-4xl font-extrabold tabular-nums">{percent.format(stats.rate)}</p>
+                  <HabitTrendLabel rate={stats.rate} previousRate={stats.previousRate} />
+                </div>
+                <h2 id="habit-summary" className="text-sm font-medium text-muted-foreground md:text-base">
+                  {typeof period === "number"
+                    ? `dos hábitos cumpridos nos últimos ${period} dias`
+                    : "dos hábitos cumpridos no período escolhido"}
+                </h2>
+              </Card>
+            </section>
           )}
-        </section>
+          <section aria-labelledby="habit-breakdown" className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <h2 id="habit-breakdown" className="text-xl font-bold tracking-tight">
+                Progresso por hábito
+              </h2>
+              {rows.filter(({ rate }) => rate !== null).length > 1 && (
+                <p className="text-sm text-muted-foreground">Menor taxa de conclusão primeiro</p>
+              )}
+            </div>
+            <Card className="gap-0 py-0">
+              <ul className="divide-y divide-border">
+                {rows.map((row) => (
+                  <HabitReportRow
+                    key={row.habit.id}
+                    row={row}
+                    open={row.habit.id === openHabitId}
+                    onToggle={() => setOpenHabitId((current) => (current === row.habit.id ? null : row.habit.id))}
+                    recentDates={row.habit.id === openHabitId ? recentDates : []}
+                    year={stats.end.slice(0, 4)}
+                  />
+                ))}
+              </ul>
+            </Card>
+            {stats.end === today && stats.eligible > 0 && (
+              <p className="text-xs text-muted-foreground">O total de dias inclui hoje.</p>
+            )}
+          </section>
+        </>
       )}
     </div>
+  );
+}
+
+function HabitTrendLabel({ rate, previousRate }: { rate: number; previousRate: number | null }) {
+  const trend = habitTrend(rate, previousRate);
+  if (trend === null || previousRate === null) {
+    return <span className="text-sm text-muted-foreground">sem comparação</span>;
+  }
+  const Icon = { up: ArrowUp, down: ArrowDown, same: Equal }[trend];
+  const now = percent.format(rate);
+  const before = percent.format(previousRate);
+  const description = {
+    up: `subiu de ${before} para ${now}`,
+    down: `caiu de ${before} para ${now}`,
+    same: `igual ao período anterior, ${now}`,
+  }[trend];
+  return (
+    <span className="inline-flex items-center gap-1 text-sm font-semibold text-muted-foreground tabular-nums">
+      <Icon className="size-4 shrink-0" aria-hidden="true" />
+      <span aria-hidden="true">antes {before}</span>
+      <span className="sr-only">{description}</span>
+    </span>
   );
 }
 
