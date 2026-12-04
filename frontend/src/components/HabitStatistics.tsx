@@ -1,16 +1,20 @@
 import { useId, useMemo, useState, type Ref } from "react";
-import { ArrowDown, ArrowLeft, ArrowUp, CalendarDays, ChevronDown, Equal, Plus, Sprout } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, CalendarDays, ChevronDown, Equal, Flame, Plus, Sprout } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
+import { Progress } from "@/components/ui/progress";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   getHabitStatistics,
+  groupHabitRows,
+  habitStatus,
   habitTrend,
   type HabitDateRange,
   type HabitPeriod,
   type HabitRowStatistics,
+  type HabitStatus,
 } from "@/lib/habitStatistics";
 import type { Habit } from "@/lib/types";
 import { parseD } from "@/lib/util";
@@ -19,6 +23,12 @@ import { useStore } from "@/store";
 import { Glyph } from "./icons";
 
 const periods: HabitPeriod[] = [7, 30, 90];
+const statusCopy: Record<HabitStatus, { title: string; hint: string; bar: string }> = {
+  focus: { title: "Precisa de foco", hint: "abaixo de 50%", bar: "[&_[data-slot=progress-indicator]]:bg-destructive" },
+  attention: { title: "Atenção", hint: "50% a 79%", bar: "[&_[data-slot=progress-indicator]]:bg-warning" },
+  onTrack: { title: "Em dia", hint: "80% ou mais", bar: "[&_[data-slot=progress-indicator]]:bg-success" },
+  noData: { title: "Sem dados no período", hint: "", bar: "" },
+};
 const percent = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 0 });
 const shortDate = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "short" });
 const fullDate = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "short", year: "numeric" });
@@ -40,7 +50,7 @@ export function HabitStatistics({
   const [openHabitId, setOpenHabitId] = useState<string | null>(null);
   const log = useStore((s) => s.ws.habitLog);
   const stats = useMemo(() => getHabitStatistics(habits, log, today, period), [habits, log, today, period]);
-  const rows = [...stats.habits].sort((a, b) => (a.rate ?? 2) - (b.rate ?? 2));
+  const groups = groupHabitRows(stats.habits);
   const startDate = stats.start.slice(0, 4) === stats.end.slice(0, 4) ? shortDate : fullDate;
   const recentDates: string[] = [];
   if (openHabitId) {
@@ -125,29 +135,32 @@ export function HabitStatistics({
               </Card>
             </section>
           )}
-          <section aria-labelledby="habit-breakdown" className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-              <h2 id="habit-breakdown" className="text-xl font-bold tracking-tight">
-                Progresso por hábito
-              </h2>
-              {rows.filter(({ rate }) => rate !== null).length > 1 && (
-                <p className="text-sm text-muted-foreground">Menor taxa de conclusão primeiro</p>
-              )}
-            </div>
-            <Card className="gap-0 py-0">
-              <ul className="divide-y divide-border">
-                {rows.map((row) => (
-                  <HabitReportRow
-                    key={row.habit.id}
-                    row={row}
-                    open={row.habit.id === openHabitId}
-                    onToggle={() => setOpenHabitId((current) => (current === row.habit.id ? null : row.habit.id))}
-                    recentDates={row.habit.id === openHabitId ? recentDates : []}
-                    year={stats.end.slice(0, 4)}
-                  />
-                ))}
-              </ul>
-            </Card>
+          <section aria-labelledby="habit-breakdown" className="flex flex-col gap-5">
+            <h2 id="habit-breakdown" className="text-xl font-bold tracking-tight">
+              Progresso por hábito
+            </h2>
+            {groups.map(({ status, rows }) => (
+              <section key={status} className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <h3 className="text-base font-bold text-foreground">{statusCopy[status].title}</h3>
+                  {statusCopy[status].hint && <p className="text-sm text-muted-foreground">{statusCopy[status].hint}</p>}
+                </div>
+                <Card className="gap-0 py-0">
+                  <ul className="divide-y divide-border">
+                    {rows.map((row) => (
+                      <HabitReportRow
+                        key={row.habit.id}
+                        row={row}
+                        open={row.habit.id === openHabitId}
+                        onToggle={() => setOpenHabitId((current) => (current === row.habit.id ? null : row.habit.id))}
+                        recentDates={row.habit.id === openHabitId ? recentDates : []}
+                        year={stats.end.slice(0, 4)}
+                      />
+                    ))}
+                  </ul>
+                </Card>
+              </section>
+            ))}
             {stats.end === today && stats.eligible > 0 && (
               <p className="text-xs text-muted-foreground">O total de dias inclui hoje.</p>
             )}
@@ -195,15 +208,15 @@ function HabitReportRow({
 }) {
   const detailsId = useId();
   const { habit, rate, completed, eligible, streak, previousRate } = row;
-  const layout = "flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left sm:px-5 sm:py-4";
+  const layout = "flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3.5 py-3 text-left sm:flex-nowrap sm:px-5 sm:py-4";
   const identity = (
-    <span className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+    <span className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
       <Glyph icon={habit.icon} size="md" fallback={Sprout} />
       <span className="min-w-0">
         <span className="block text-base leading-snug font-bold [overflow-wrap:anywhere]">{habit.name}</span>
         {streak > 0 && (
           <span className="mt-0.5 block text-xs text-muted-foreground tabular-nums">
-            Sequência atual de {streak} {streak === 1 ? "dia" : "dias"}
+            <Flame className="inline size-4 -translate-y-px text-warning" aria-hidden="true" /> Sequência atual de {streak} {streak === 1 ? "dia" : "dias"}
           </span>
         )}
       </span>
@@ -231,19 +244,20 @@ function HabitReportRow({
             )}
           >
             {identity}
-            <span className="flex shrink-0 items-center gap-2 sm:gap-4">
-              <span className="max-w-24 text-right tabular-nums sm:max-w-none">
-                <span className="block text-sm leading-snug font-bold sm:text-base">
-                  {completed} de {eligible} {eligible === 1 ? "dia" : "dias"}
-                </span>
-                <span className="block text-xs text-muted-foreground">{percent.format(rate)} de conclusão</span>
-              </span>
-              <span className="sr-only">{open ? "Ocultar detalhes" : "Ver detalhes"}</span>
-              <ChevronDown
-                className={cn("size-4 shrink-0 text-muted-foreground motion-safe:transition-transform", open && "rotate-180")}
-                aria-hidden="true"
+            <span className="order-3 flex w-full items-center gap-3 sm:order-none sm:w-auto sm:gap-4">
+              <Progress
+                value={Math.round(rate * 100)}
+                aria-label={`Conclusão de ${habit.name}`}
+                className={cn("w-20 bg-muted sm:w-32", statusCopy[habitStatus(rate)].bar)}
               />
+              <span className="text-base font-bold tabular-nums">{percent.format(rate)}</span>
+              <HabitTrendLabel rate={rate} previousRate={previousRate} />
             </span>
+            <span className="sr-only">{open ? "Ocultar detalhes" : "Ver detalhes"}</span>
+            <ChevronDown
+              className={cn("size-4 shrink-0 text-muted-foreground motion-safe:transition-transform", open && "rotate-180")}
+              aria-hidden="true"
+            />
           </button>
           <div id={detailsId} hidden={!open}>
             {open && (
@@ -265,9 +279,9 @@ function HabitReportRow({
                   </dd>
                 </div>
                 <div>
-                  <dt className="font-semibold">Período anterior</dt>
+                  <dt className="font-semibold">Dias cumpridos</dt>
                   <dd className="mt-1 text-muted-foreground tabular-nums">
-                    {previousRate === null ? "Sem dados para comparar" : `${percent.format(previousRate)} de conclusão`}
+                    {completed} de {eligible} {eligible === 1 ? "dia" : "dias"}
                   </dd>
                 </div>
               </dl>

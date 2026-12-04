@@ -91,9 +91,9 @@ it("aplica um intervalo personalizado, incluindo a data final", () => {
     });
   }
   act(() => picker!.querySelector("button")!.click());
-  expect(host.textContent).toContain("1 de 3 dias");
+  expect(host.textContent).toContain("33%");
   clickButton("7 dias");
-  expect(host.textContent).toContain("2 de 7 dias");
+  expect(host.textContent).toContain("29%");
 });
 
 it("resume o período no topo e compara com o período anterior", () => {
@@ -179,19 +179,28 @@ it("mostra o progresso de cada hábito e abre somente os detalhes do hábito esc
     );
   const reading = habitButton("Ler");
   const walking = habitButton("Caminhar");
-  expect(reading?.textContent).toContain("1 de 7 dias");
-  expect(walking?.textContent).toContain("1 de 2 dias");
-  expect(report?.textContent).toContain("Dormir cedo");
-  expect(report?.textContent).toContain("Sem dados no período");
+  expect([...(report?.querySelectorAll("h3") ?? [])].map((h) => h.textContent)).toEqual([
+    "Precisa de foco",
+    "Atenção",
+    "Sem dados no período",
+  ]);
+  expect(reading?.textContent).toContain("14%");
+  expect(walking?.textContent).toContain("50%");
+  expect(walking?.textContent).toContain("sem comparação");
+  expect(reading?.closest("li")?.querySelector('[data-slot="progress"]')?.getAttribute("aria-valuenow")).toBe("14");
+  const noData = [...(report?.querySelectorAll("section") ?? [])].find((section) =>
+    section.querySelector("h3")?.textContent?.includes("Sem dados no período"),
+  );
+  expect(noData?.textContent).toContain("Dormir cedo");
+  expect(noData?.querySelector('[data-slot="progress"]')).toBeNull();
   expect(reading?.getAttribute("aria-expanded")).toBe("false");
 
   const details = (button: HTMLButtonElement | undefined) => document.getElementById(button?.getAttribute("aria-controls") ?? "");
   act(() => reading?.click());
-  expect(details(reading)?.textContent).toContain("14%");
+  expect(details(reading)?.textContent).toContain("1 de 7 dias");
   expect([...details(reading)!.querySelectorAll("time")].map(({ dateTime }) => dateTime)).toEqual([day]);
   act(() => walking?.click());
   expect(details(reading)?.hidden).toBe(true);
-  expect(details(walking)?.textContent).toContain("Sem dados para comparar");
   expect([...details(walking)!.querySelectorAll("time")].map(({ dateTime }) => dateTime)).toEqual([yesterday]);
 });
 
