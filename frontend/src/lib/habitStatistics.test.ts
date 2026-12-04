@@ -216,4 +216,15 @@ describe("situação e tendência", () => {
     ]);
     expect(withoutTodayOnlyRows(rows, "2026-11-19", "2026-11-20")).toBe(rows);
   });
+
+  it("não trata como sem dados o hábito semanal com a semana inteira perdida", () => {
+    const weekly = { habit: { ...habit("semanal"), weeklyTarget: 1 }, eligible: 1, completed: 0, rate: 0, previousRate: 0.5, streak: 0 } as HabitRowStatistics;
+    const daily = { habit: habit("diario"), eligible: 1, completed: 0, rate: 0, previousRate: 0.5, streak: 0 } as HabitRowStatistics;
+    const result = withoutTodayOnlyRows([weekly, daily], "2026-11-20", "2026-11-20");
+    expect(result[0]).toBe(weekly);
+    expect(result[0].rate).toBe(0);
+    expect(result[1].rate).toBeNull();
+    const onlyWeekly = [weekly];
+    expect(withoutTodayOnlyRows(onlyWeekly, "2026-11-20", "2026-11-20")).toEqual(onlyWeekly);
+  });
 });

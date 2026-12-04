@@ -168,8 +168,9 @@ export function groupHabitRows(rows: readonly HabitRowStatistics[]): { status: H
   })).filter(({ rows }) => rows.length > 0);
 }
 
-// A habit whose only eligible day is today and is still unmarked has no real result yet.
+// A daily habit whose only eligible day is today and is still unmarked has no real result yet.
+// A weekly habit with one eligible week and no marks may be a fully missed past week, so it keeps its 0%.
 export function withoutTodayOnlyRows(rows: HabitRowStatistics[], end: string, today: string): HabitRowStatistics[] {
   if (end !== today) return rows;
-  return rows.map((row) => (row.eligible === 1 && row.completed === 0 ? { ...row, rate: null, previousRate: null } : row));
+  return rows.map((row) => (weeklyTargetOf(row.habit) === null && row.eligible === 1 && row.completed === 0 ? { ...row, rate: null, previousRate: null } : row));
 }
