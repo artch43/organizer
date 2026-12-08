@@ -16,6 +16,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AreaDot, NewAreaButton, OptionBadge, areaVar, useAreas } from "../common";
 import { AlertPicker } from "../calendar/AlertPicker";
+import { completesTask, focusPoint, pixelBurst } from "@/lib/pixelBurst";
 import { Kbd } from "@/components/ui/kbd";
 import { MOD } from "@/lib/shortcuts";
 import { Glyph } from "../icons";
@@ -92,7 +93,13 @@ export function TaskSheet() {
               <FieldGroup className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field>
                   <FieldLabel htmlFor="task-status">Status</FieldLabel>
-                  <Select value={String(it.props[sp.id] ?? "")} onValueChange={(v) => setProp(it.id, sp.id, v)}>
+                  <Select
+                    value={String(it.props[sp.id] ?? "")}
+                    onValueChange={(v) => {
+                      if (completesTask(db, it, v)) pixelBurst(...focusPoint());
+                      setProp(it.id, sp.id, v);
+                    }}
+                  >
                     <SelectTrigger id="task-status" className="w-full">
                       <SelectValue placeholder="Escolha" />
                     </SelectTrigger>
