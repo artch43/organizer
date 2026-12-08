@@ -1,6 +1,7 @@
 import type { Block, Color, Database, Item, Note, Page, Prop, Workspace } from "./types";
 import { FIXED_PROPS } from "./types";
 import { DEFAULT_SETTINGS, EXAMPLE_ICONS, GUIDE_ID, GUIDE_NOTE, GUIDE_VERSION, examples } from "./template";
+import { habitNameKey } from "./habitName";
 import { today, uid } from "./util";
 
 const FIXED = new Set<string>(FIXED_PROPS);
@@ -274,17 +275,27 @@ function cleanUpV4(w: Workspace) {
   for (const e of ex.events) w.events[e.id] ??= e;
 }
 
-/** The same habit twice (from two devices setting up together): keep the first, join their marked days. */
+/** The same habit twice (from two devices setting up together): keep the first, join their marked days
+ * (per day, the highest number of marks among the joined habits). */
 function dedupeHabits(w: Workspace) {
   const keep = new Map<string, string>();
   const same = new Map<string, string>();
   for (const h of w.habits) {
-    const key = h.name.trim().toLowerCase().replace(/\s+/g, " ");
+    const key = habitNameKey(h.name);
     const first = keep.get(key);
     if (first) same.set(h.id, first);
     else keep.set(key, h.id);
   }
   if (!same.size) return;
   w.habits = w.habits.filter((h) => !same.has(h.id));
-  for (const [day, ids] of Object.entries(w.habitLog)) w.habitLog[day] = [...new Set(ids.map((id) => same.get(id) ?? id))];
+  for (const [day, ids] of Object.entries(w.habitLog)) {
+    const perId = new Map<string, Map<string, number>>(); // kept id -> (original id -> marks)
+    for (const id of ids) {
+      const kept = same.get(id) ?? id;
+      const counts = perId.get(kept) ?? new Map<string, number>();
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+      perId.set(kept, counts);
+    }
+    w.habitLog[day] = [...perId].flatMap(([kept, counts]) => Array<string>(Math.max(...counts.values())).fill(kept));
+  }
 }

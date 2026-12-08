@@ -214,6 +214,22 @@ describe("hábitos semanais", () => {
   });
 });
 
+describe("hábitos de nome repetido", () => {
+  it("junta hábitos de nome igual sem acento e fica com o maior número de marcas no dia", async () => {
+    const { template } = await import("./template");
+    const w = template();
+    w.habits = [
+      { id: "a", name: "Agua", icon: "x" },
+      { id: "b", name: "Água", icon: "x" },
+    ];
+    w.habitLog = { "2026-12-08": ["a", "b", "b"], "2026-12-07": ["a"] };
+    const out = normalizeWorkspace(w);
+    expect(out.habits.map((h) => h.id)).toEqual(["a"]);
+    expect(out.habitLog["2026-12-08"]).toEqual(["a", "a"]);
+    expect(out.habitLog["2026-12-07"]).toEqual(["a"]);
+  });
+});
+
 describe("atualização ao abrir", () => {
   it("é estável: rodar de novo não muda nada (não reenvia tudo à nuvem a cada início)", async () => {
     const { template } = await import("./template");
