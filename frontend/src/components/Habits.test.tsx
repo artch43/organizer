@@ -692,6 +692,7 @@ it("não cria hábito com nome repetido, ignorando caixa, espaços e acentos", (
   expect(message?.textContent).toBe("Já existe um hábito chamado “Água”.");
   const input = host.querySelector<HTMLInputElement>("form input")!;
   expect(input.getAttribute("aria-invalid")).toBe("true");
+  expect(input.closest("label")?.textContent).not.toContain("Já existe");
   expect(input.getAttribute("aria-describedby")).toBe(message!.id);
   const create = [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Criar hábito")!;
   expect(create.disabled).toBe(true);

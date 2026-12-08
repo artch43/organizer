@@ -567,7 +567,10 @@ function NewHabit({
   onAdd: (name: string, target: number | null, dailyTarget: number) => void;
   onCancel: () => void;
 }) {
-  const clash = habitNamedLike(useStore((s) => s.ws.habits), name);
+  const clash = habitNamedLike(
+    useStore((s) => s.ws.habits),
+    name,
+  );
   const clashId = useId();
   return (
     <form
@@ -577,24 +580,26 @@ function NewHabit({
         if (!clash) onAdd(name, target, dailyTarget);
       }}
     >
-      <label className="flex min-w-0 flex-1 flex-col gap-1.5 text-sm font-medium">
-        Nome do novo hábito
-        <Input
-          autoFocus
-          autoComplete="off"
-          placeholder="Ex.: Ler 10 minutos, Beber água"
-          value={name}
-          onChange={(e) => onNameChange(e.target.value)}
-          onKeyDown={(e) => e.key === "Escape" && onCancel()}
-          aria-invalid={clash ? true : undefined}
-          aria-describedby={clash ? clashId : undefined}
-        />
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <label className="flex flex-col gap-1.5 text-sm font-medium">
+          Nome do novo hábito
+          <Input
+            autoFocus
+            autoComplete="off"
+            placeholder="Ex.: Ler 10 minutos, Beber água"
+            value={name}
+            onChange={(e) => onNameChange(e.target.value)}
+            onKeyDown={(e) => e.key === "Escape" && onCancel()}
+            aria-invalid={clash ? true : undefined}
+            aria-describedby={clash ? clashId : undefined}
+          />
+        </label>
         {clash && (
-          <p id={clashId} role="status" className="text-sm font-normal text-destructive">
+          <p id={clashId} role="status" className="text-sm text-destructive">
             {clashMessage(clash)}
           </p>
         )}
-      </label>
+      </div>
       <div className="flex flex-col gap-1.5">
         <label htmlFor="new-habit-frequency" className="text-sm font-medium">
           Frequência
@@ -683,12 +688,25 @@ const WEEK_WORDS: Record<WeekStatus, string> = {
 };
 
 /** The goal column of a weekly habit's history: how many marks the week starting `monday` got. */
-function WeekCell({ monday, status, count, target }: { monday: string; status: WeekStatus | null; count: number; target: number }) {
+function WeekCell({
+  monday,
+  status,
+  count,
+  target,
+}: {
+  monday: string;
+  status: WeekStatus | null;
+  count: number;
+  target: number;
+}) {
   return (
     <span data-week={monday} className="flex h-8 items-center justify-center self-center">
       {status && (
         <span
-          className={cn("flex h-8 w-8 items-center justify-center rounded-full text-[10px] tabular-nums sm:w-9 sm:text-[11px]", WEEK_SHAPE[status])}
+          className={cn(
+            "flex h-8 w-8 items-center justify-center rounded-full text-[10px] tabular-nums sm:w-9 sm:text-[11px]",
+            WEEK_SHAPE[status],
+          )}
         >
           <span aria-hidden="true">
             {count}/{target}
@@ -768,7 +786,13 @@ function History({
       while (row.length < 7) row.push(blank("y" + row.length));
       return [
         ...row,
-        <WeekCell key={"w" + monday} monday={monday} status={week.status(monday)} count={week.count(monday)} target={week.target} />,
+        <WeekCell
+          key={"w" + monday}
+          monday={monday}
+          status={week.status(monday)}
+          count={week.count(monday)}
+          target={week.target}
+        />,
       ];
     }).flat();
   }
