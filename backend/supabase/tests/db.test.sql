@@ -156,6 +156,38 @@ select public.purge_old_data();
 select pg_temp.ok('purge removes stale pending reminders', not exists (select 1 from public.reminders where event_id = 'stale')
   and exists (select 1 from public.reminders where event_id = 'ok'));
 
+-- ---------- removing the WhatsApp number turns pending WhatsApp reminders into e-mail ----------
+insert into public.records (user_id, kind, id, data) values
+  ('00000000-0000-0000-0000-00000000000a', 'settings', 'main', '{"whatsapp":"+5511987654321"}'),
+  ('00000000-0000-0000-0000-00000000000b', 'settings', 'main', '{"whatsapp":"+5511987654321"}')
+on conflict (user_id, kind, id) do update set data = excluded.data, deleted_at = null;
+insert into public.reminders (user_id, event_id, send_at, title, when_label, channel, phone) values
+  ('00000000-0000-0000-0000-00000000000a', 'wa-pend', now() + interval '1 hour', 'p', 'w', 'whatsapp', '+5511987654321'),
+  ('00000000-0000-0000-0000-00000000000b', 'wa-b', now() + interval '1 hour', 'b', 'w', 'whatsapp', '+5511987654321');
+insert into public.reminders (user_id, event_id, send_at, title, when_label, channel, phone, sent_at) values
+  ('00000000-0000-0000-0000-00000000000a', 'wa-sent', now() + interval '1 hour', 's', 'w', 'whatsapp', '+5511987654321', now());
+update public.records set data = data || '{"theme":"dark"}'
+  where user_id = '00000000-0000-0000-0000-00000000000a' and kind = 'settings' and id = 'main';
+select pg_temp.ok('same number keeps WhatsApp reminders',
+  (select channel from public.reminders where event_id = 'wa-pend') = 'whatsapp');
+update public.records set data = data - 'whatsapp'
+  where user_id = '00000000-0000-0000-0000-00000000000a' and kind = 'settings' and id = 'main';
+select pg_temp.ok('removed number turns pending into e-mail',
+  exists (select 1 from public.reminders where event_id = 'wa-pend' and channel = 'email' and phone is null));
+select pg_temp.ok('sent reminders keep their channel',
+  exists (select 1 from public.reminders where event_id = 'wa-sent' and channel = 'whatsapp' and phone = '+5511987654321'));
+select pg_temp.ok('other people untouched',
+  (select channel from public.reminders where event_id = 'wa-b') = 'whatsapp');
+insert into public.reminders (user_id, event_id, send_at, title, when_label, channel, phone) values
+  ('00000000-0000-0000-0000-00000000000b', 'wa-b2', now() + interval '1 hour', 'b', 'w', 'whatsapp', '+5511987654321');
+update public.records set deleted_at = now()
+  where user_id = '00000000-0000-0000-0000-00000000000b' and kind = 'settings' and id = 'main';
+select pg_temp.ok('deleted settings count as no number',
+  (select count(*) from public.reminders where event_id in ('wa-b', 'wa-b2') and channel = 'email' and phone is null) = 2);
+delete from public.reminders where event_id like 'wa-%';
+delete from public.records where kind = 'settings' and id = 'main'
+  and user_id in ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000b');
+
 -- ---------- storage quota ----------
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
 set role authenticated;

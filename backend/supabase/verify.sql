@@ -1,4 +1,4 @@
--- Organizer: checks that the database matches this repository (migrations 001 to 012).
+-- Organizer: checks that the database matches this repository (migrations 001 to 013).
 -- Read-only: paste into the SQL Editor of the project and run. Every row should say ✅.
 -- A ❌ says what is missing; usually, running setup.sql again fixes it (it is safe to re-run).
 
@@ -34,6 +34,7 @@ with checks (area, item, ok) as (
   ('triggers', 'records_cap removido (010)', not exists (select 1 from pg_trigger where tgname = 'records_cap')),
   ('triggers', 'records_rate_ins/upd (011)', (select count(*) = 2 from pg_trigger where tgname like 'records_rate_%')),
   ('triggers', 'reminders_rate_ins (011)', exists (select 1 from pg_trigger where tgname = 'reminders_rate_ins')),
+  ('triggers', 'records_whatsapp_follow (013)', exists (select 1 from pg_trigger where tgname = 'records_whatsapp_follow')),
 
   -- Functions: present, closed to the API roles, with a fixed search_path
   ('funções', 'due_reminders só para e-mails confirmados (009)', exists (select 1 from pg_proc
