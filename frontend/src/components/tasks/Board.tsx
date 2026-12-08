@@ -54,7 +54,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { OptionBadge, TagSwatches, areaVar, useAreas } from "../common";
 import { TASK_MIME, setDraggedTask } from "@/lib/dnd";
-import { completesTask, focusPoint, pixelBurst } from "@/lib/pixelBurst";
 import { vtName, withMotion } from "@/lib/motion";
 
 /**
@@ -125,9 +124,6 @@ export function Board({ page, db, view, list }: { page: Page; db: Database; view
             }}
             onDrop={(e) => {
               e.preventDefault();
-              // Decide before applying: the change runs a frame later, inside the view transition.
-              const dragged = drag ? useStore.getState().ws.items[drag] : undefined;
-              if (drop && dragged && completesTask(db, dragged, o.id)) pixelBurst(e.clientX, e.clientY);
               // The card glides into its new spot (and the others make room).
               withMotion(() => finishDrop(o.id));
               setDrag(null);
@@ -432,10 +428,7 @@ function Card({
             <DropdownMenuLabel>Mover para</DropdownMenuLabel>
             <DropdownMenuRadioGroup
               value={String(it.props[sp.id] ?? "")}
-              onValueChange={(v) => {
-                if (completesTask(db, it, v)) pixelBurst(...focusPoint());
-                withMotion(() => setProp(it.id, sp.id, v));
-              }}
+              onValueChange={(v) => withMotion(() => setProp(it.id, sp.id, v))}
             >
               {sp.options!.map((o) => (
                 <DropdownMenuRadioItem key={o.id} value={o.id}>
