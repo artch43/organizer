@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   ChartNoAxesColumnIncreasing,
   Check,
@@ -50,6 +50,7 @@ import {
   weeklyTargetOf,
   type WeekStatus,
 } from "@/lib/habitWeek";
+import { habitNamedLike } from "@/lib/habitName";
 import { firstDoneOf, marksOn } from "@/lib/model";
 import { DEFAULT_HABIT_ICON, DOW, addDays, fmtDate, parseD, uid } from "@/lib/util";
 import { celebrate, deleteHabit, scrollToTop, setHabitDailyTarget, setHabitFrequency, toggleHabit, useStore } from "@/store";
@@ -68,6 +69,8 @@ const FREQUENCIES: (number | null)[] = [null, ...Array.from({ length: MAX_WEEKLY
 const DAILY_TARGETS = Array.from({ length: MAX_DAILY_TARGET }, (_, k) => k + 1);
 const frequencyValue = (target: number | null) => (target === null ? "daily" : String(target));
 const targetOfValue = (value: string) => (value === "daily" ? null : Number(value));
+
+const clashMessage = (existing: Habit) => `Já existe um hábito chamado “${existing.name}”.`;
 
 export function Habits() {
   const habits = useStore((s) => s.ws.habits);
@@ -107,7 +110,7 @@ export function Habits() {
 
   const add = (name: string, target: number | null, dailyTarget: number) => {
     const clean = name.trim();
-    if (!clean) return;
+    if (!clean || habitNamedLike(habits, clean)) return;
     mut((w) => {
       w.habits.push({
         id: uid(),
@@ -202,6 +205,7 @@ export function Habits() {
 
 function HabitRow({ h, T, i }: { h: Habit; T: string; i: number }) {
   const log = useStore((s) => s.ws.habitLog);
+  const habits = useStore((s) => s.ws.habits);
   const mut = useStore((s) => s.mut);
   const [name, setName] = useState(h.name);
   const [history, setHistory] = useState(() => readOpen(h.id));
@@ -254,11 +258,17 @@ function HabitRow({ h, T, i }: { h: Habit; T: string; i: number }) {
             aria-label="Nome do hábito"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            onBlur={() =>
+            onBlur={() => {
+              const clash = habitNamedLike(habits, name, h.id);
+              if (clash) {
+                setName(h.name);
+                celebrate(clashMessage(clash), "", "acena");
+                return;
+              }
               edit((x) => {
                 x.name = name.trim() || x.name;
-              })
-            }
+              });
+            }}
             onKeyDown={(e) => {
               if (e.key === "Enter") e.currentTarget.blur();
             }}
@@ -557,12 +567,14 @@ function NewHabit({
   onAdd: (name: string, target: number | null, dailyTarget: number) => void;
   onCancel: () => void;
 }) {
+  const clash = habitNamedLike(useStore((s) => s.ws.habits), name);
+  const clashId = useId();
   return (
     <form
       className="flex flex-col gap-3 rounded-2xl border border-primary-strong/40 bg-card p-4 shadow-card sm:flex-row sm:items-end"
       onSubmit={(e) => {
         e.preventDefault();
-        onAdd(name, target, dailyTarget);
+        if (!clash) onAdd(name, target, dailyTarget);
       }}
     >
       <label className="flex min-w-0 flex-1 flex-col gap-1.5 text-sm font-medium">
@@ -574,7 +586,14 @@ function NewHabit({
           value={name}
           onChange={(e) => onNameChange(e.target.value)}
           onKeyDown={(e) => e.key === "Escape" && onCancel()}
+          aria-invalid={clash ? true : undefined}
+          aria-describedby={clash ? clashId : undefined}
         />
+        {clash && (
+          <p id={clashId} role="status" className="text-sm font-normal text-destructive">
+            {clashMessage(clash)}
+          </p>
+        )}
       </label>
       <div className="flex flex-col gap-1.5">
         <label htmlFor="new-habit-frequency" className="text-sm font-medium">
@@ -618,7 +637,7 @@ function NewHabit({
         <Button type="button" variant="outline" onClick={onCancel}>
           Cancelar
         </Button>
-        <Button type="submit" disabled={!name.trim()}>
+        <Button type="submit" disabled={!name.trim() || !!clash}>
           Criar hábito
         </Button>
       </div>

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { toast } from "sonner";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { template } from "@/lib/template";
 import { weekStartOf } from "@/lib/habitWeek";
@@ -681,4 +682,51 @@ it("nas estatísticas, hábito de vezes por dia fala em vezes e só lista dias c
   expect(details.textContent).toContain("Vezes cumpridas");
   expect(details.textContent).toContain("(3 vezes por dia)");
   expect(details.querySelectorAll("li")).toHaveLength(1);
+});
+
+it("não cria hábito com nome repetido, ignorando caixa, espaços e acentos", () => {
+  useStore.setState({ ws: { ...useStore.getState().ws, habits: [{ id: "a", name: "Água", icon: DEFAULT_HABIT_ICON }] } });
+  act(() => root.render(<Habits />));
+  typeNewHabit("  agua ");
+  const message = host.querySelector('[role="status"]');
+  expect(message?.textContent).toBe("Já existe um hábito chamado “Água”.");
+  const input = host.querySelector<HTMLInputElement>("form input")!;
+  expect(input.getAttribute("aria-invalid")).toBe("true");
+  expect(input.getAttribute("aria-describedby")).toBe(message!.id);
+  const create = [...host.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Criar hábito")!;
+  expect(create.disabled).toBe(true);
+  act(() => {
+    host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+  expect(useStore.getState().ws.habits).toHaveLength(1);
+});
+
+it("renomear para um nome repetido volta ao anterior; mudar só a caixa do próprio nome pode", () => {
+  const success = vi.spyOn(toast, "success").mockImplementation(() => "");
+  useStore.setState({
+    ws: {
+      ...useStore.getState().ws,
+      habits: [
+        { id: "r", name: "Ler", icon: DEFAULT_HABIT_ICON },
+        { id: "a", name: "Água", icon: DEFAULT_HABIT_ICON },
+      ],
+    },
+  });
+  act(() => root.render(<Habits />));
+  const rename = (value: string) => {
+    const input = host.querySelector<HTMLInputElement>('input[aria-label="Nome do hábito"]')!;
+    act(() => {
+      input.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => input.blur());
+    return input;
+  };
+  const input = rename("ÁGUA");
+  expect(input.value).toBe("Ler");
+  expect(useStore.getState().ws.habits[0].name).toBe("Ler");
+  expect(success).toHaveBeenCalledWith("Já existe um hábito chamado “Água”.", expect.anything());
+  rename("LÊR");
+  expect(useStore.getState().ws.habits[0].name).toBe("LÊR");
 });
