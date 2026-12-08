@@ -7,6 +7,17 @@ import { cloudEnabled } from "@/lib/supabase";
 import { celebrate, useStore } from "@/store";
 import { FieldDescription, FieldLegend, FieldSet } from "@/components/ui/field";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -136,7 +147,7 @@ export function AlertPicker({
 }
 
 /** The number WhatsApp alerts go to (one for the whole account), asked for the first time it's needed. */
-export function WhatsAppNumber({ phone }: { phone?: string }) {
+export function WhatsAppNumber({ phone, removable }: { phone?: string; removable?: boolean }) {
   const [editing, setEditing] = useState(!phone);
   const [v, setV] = useState(phone ? formatPhone(phone) : "");
   const [bad, setBad] = useState(false);
@@ -150,6 +161,15 @@ export function WhatsAppNumber({ phone }: { phone?: string }) {
     setEditing(false);
     celebrate("WhatsApp salvo", `Os avisos vão para ${formatPhone(n)}`, "email");
   };
+  const remove = () => {
+    useStore.getState().mut((w) => {
+      delete w.settings.whatsapp;
+    });
+    setV("");
+    setBad(false);
+    setEditing(true);
+    celebrate("Número removido", "Os avisos de WhatsApp vão chegar no seu e-mail", "email");
+  };
   if (!editing && phone)
     return (
       <p className="text-sm text-muted-foreground">
@@ -157,6 +177,30 @@ export function WhatsAppNumber({ phone }: { phone?: string }) {
         <button type="button" className="text-primary-strong underline-offset-4 hover:underline" onClick={() => setEditing(true)}>
           Trocar número
         </button>
+        {removable && (
+          <>
+            {" "}
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <button type="button" className="text-primary-strong underline-offset-4 hover:underline">
+                  Remover número
+                </button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Remover o número do WhatsApp?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    Os alarmes marcados como WhatsApp vão passar a chegar no seu e-mail.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                  <AlertDialogAction onClick={remove}>Remover</AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          </>
+        )}
       </p>
     );
   return (

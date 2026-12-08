@@ -229,7 +229,7 @@ function AlertsTab() {
             <p className="text-[15px] text-muted-foreground">Usado nos avisos marcados como WhatsApp.</p>
             <Field>
               <FieldLabel>Número</FieldLabel>
-              <WhatsAppNumber phone={st.whatsapp} />
+              <WhatsAppNumber phone={st.whatsapp} removable />
             </Field>
           </SCard>
         </div>
