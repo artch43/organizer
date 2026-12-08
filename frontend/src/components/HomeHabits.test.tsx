@@ -90,3 +90,36 @@ it("num dia passado, conta só as marcas até aquele dia", () => {
   act(() => root.render(<HabitsBlock D={lastMon} isToday={false} />));
   expect(buttonOf("Nadar").textContent).toContain("0 de 2 na semana");
 });
+
+it("hábito de 3 vezes por dia com 2 marcas fica pendente e mostra 2 de 3 hoje", () => {
+  const ws = useStore.getState().ws;
+  useStore.setState({
+    ws: {
+      ...ws,
+      habits: ws.habits.map((h) => (h.id === "ler" ? { ...h, dailyTarget: 3 } : h)),
+      habitLog: { [T]: ["ler", "ler"] },
+    },
+  });
+  act(() => root.render(<HabitsBlock D={T} isToday />));
+  expect(section().textContent).toContain("0 de 3 hoje");
+  expect(buttonOf("Ler").textContent).toContain("2 de 3 hoje");
+  expect(buttonOf("Ler").getAttribute("aria-pressed")).toBe("false");
+  act(() => buttonOf("Ler").click());
+  expect(section().textContent).toContain("1 de 3 hoje");
+  expect(buttonOf("Ler").getAttribute("aria-pressed")).toBe("true");
+  expect(buttonOf("Ler").textContent).not.toContain("de 3 hoje");
+});
+
+it("semanal com vezes por dia mostra a semana e o dia", () => {
+  const D = addDays(mon, 1);
+  const ws = useStore.getState().ws;
+  useStore.setState({
+    ws: {
+      ...ws,
+      habits: ws.habits.map((h) => (h.id === "nadar" ? { ...h, dailyTarget: 2, weeklyTarget: 3 } : h)),
+      habitLog: { [mon]: ["nadar", "nadar"], [D]: ["nadar"] },
+    },
+  });
+  act(() => root.render(<HabitsBlock D={D} isToday />));
+  expect(buttonOf("Nadar").textContent).toContain("1 de 3 nesta semana · 1 de 2 hoje");
+});

@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 import type { AlertChannel, Area, Option } from "@/lib/types";
 import { eventsByDay, inArea } from "@/lib/events";
 import { dateOf, firstOptInGroup, groupOf, optOf, statusProp } from "@/lib/model";
-import { dayProgress, dayStateOf, habitStreak, streakNoun, weekMarks, weeklyTargetOf } from "@/lib/habitWeek";
+import { dailyTargetOf, dayProgress, dayStateOf, habitStreak, marksOn, streakNoun, weekMarks, weeklyTargetOf } from "@/lib/habitWeek";
 import { addDays, fmtDate, parseD, today } from "@/lib/util";
 import { alarmTimes, alarmsBetween, CHANNEL, dayOfMs, hhmm, untilLabel, type Alarm } from "@/lib/alarms";
 import { cloudEnabled } from "@/lib/supabase";
@@ -610,7 +610,17 @@ export function HabitsBlock({ D, isToday }: { D: string; isToday: boolean }) {
           const state = dayStateOf(h, habitLog, D);
           const on = state === "done";
           const target = weeklyTargetOf(h);
-          const marks = target === null ? 0 : weekMarks(habitLog, h.id, D, D);
+          const perDay = dailyTargetOf(h);
+          const marks = target === null ? 0 : weekMarks(habitLog, h.id, D, D, perDay);
+          const todayMarks = marksOn(habitLog, h.id, D);
+          const parts = [
+            target === null
+              ? null
+              : state === "weekDone" || marks >= target
+                ? "Meta da semana feita"
+                : `${marks} de ${target} ${isToday ? "nesta semana" : "na semana"}`,
+            perDay > 1 && !on && todayMarks > 0 ? `${todayMarks} de ${perDay} ${isToday ? "hoje" : "no dia"}` : null,
+          ].filter((x): x is string => x !== null);
           const streak = habitStreak(h, habitLog);
           return (
             <li key={h.id} className={cn(i > 0 && "sm:border-t sm:border-border/70")}>
@@ -647,12 +657,8 @@ export function HabitsBlock({ D, isToday }: { D: string; isToday: boolean }) {
                   <span className={cn("block text-sm font-medium sm:truncate", on && "font-semibold text-primary-strong")}>
                     {h.name}
                   </span>
-                  {target !== null && (
-                    <span className="block text-xs text-muted-foreground">
-                      {state === "weekDone" || marks >= target
-                        ? "Meta da semana feita"
-                        : `${marks} de ${target} ${isToday ? "nesta semana" : "na semana"}`}
-                    </span>
+                  {parts.length > 0 && (
+                    <span className="block text-xs text-muted-foreground">{parts.join(" · ")}</span>
                   )}
                 </span>
                 {streak > 0 && (
