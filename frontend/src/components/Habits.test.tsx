@@ -423,6 +423,70 @@ it("muda a frequência pelo menu do hábito", () => {
   expect("weeklyTarget" in useStore.getState().ws.habits[0]).toBe(false);
 });
 
+function pickOption(triggerId: string, label: string) {
+  const trigger = host.querySelector<HTMLButtonElement>(triggerId)!;
+  act(() => {
+    trigger.focus();
+    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+  const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === label);
+  expect(option, `opção ${label}`).toBeDefined();
+  act(() => option!.click());
+}
+
+it("cria um hábito de 3 vezes por dia escolhendo no formulário", () => {
+  act(() => root.render(<Habits />));
+  typeNewHabit("Escovar");
+  expect(host.querySelector('label[for="new-habit-daily"]')?.textContent).toBe("Vezes por dia");
+  expect(host.querySelector("#new-habit-daily")?.textContent).toContain("1 vez por dia");
+  pickOption("#new-habit-daily", "3 vezes por dia");
+  expect(host.querySelector("#new-habit-daily")?.textContent).toContain("3 vezes por dia");
+  clickButton("Criar hábito");
+  expect(useStore.getState().ws.habits[0]).toMatchObject({ name: "Escovar", dailyTarget: 3 });
+
+  typeNewHabit("Alongar");
+  expect(host.querySelector("#new-habit-daily")?.textContent).toContain("1 vez por dia");
+  clickButton("Criar hábito");
+  const alongar = useStore.getState().ws.habits.find((h) => h.name === "Alongar")!;
+  expect("dailyTarget" in alongar).toBe(false);
+});
+
+it("muda as vezes por dia pelo menu do hábito", () => {
+  const T = today();
+  const ws = useStore.getState().ws;
+  useStore.setState({
+    ws: { ...ws, habits: [{ id: "esc", name: "Escovar", icon: DEFAULT_HABIT_ICON, created: addDays(T, -30) }], habitLog: {} },
+  });
+  act(() => root.render(<Habits />));
+  const openSub = () => {
+    const menu = host.querySelector<HTMLButtonElement>('[aria-label="Opções de Escovar"]')!;
+    act(() => {
+      menu.focus();
+      menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    const sub = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === "Vezes por dia");
+    expect(sub, "submenu Vezes por dia").toBeDefined();
+    act(() => {
+      sub!.focus();
+      sub!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    });
+    return [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
+  };
+  let radios = openSub();
+  expect(radios.map((r) => r.textContent)).toEqual([
+    "1 vez por dia",
+    ...Array.from({ length: 9 }, (_, k) => `${k + 2} vezes por dia`),
+  ]);
+  expect(radios.find((r) => r.getAttribute("aria-checked") === "true")?.textContent).toBe("1 vez por dia");
+  act(() => radios[1].click());
+  expect(useStore.getState().ws.habits[0].dailyTarget).toBe(2);
+
+  radios = openSub();
+  expect(radios.find((r) => r.getAttribute("aria-checked") === "true")?.textContent).toBe("2 vezes por dia");
+  act(() => radios[0].click());
+  expect("dailyTarget" in useStore.getState().ws.habits[0]).toBe(false);
+});
+
 it("mostra a meta de cada semana no histórico do hábito semanal", () => {
   const T = today();
   const mon = weekStartOf(T);

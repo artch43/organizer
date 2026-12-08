@@ -8,6 +8,7 @@ import {
   ChevronUp,
   Circle,
   Flame,
+  Hash,
   History as HistoryIcon,
   MoreHorizontal,
   Pencil,
@@ -34,7 +35,9 @@ import { cn } from "@/lib/utils";
 import type { Habit } from "@/lib/types";
 import { useBackToClose } from "@/lib/backClose";
 import {
+  MAX_DAILY_TARGET,
   MAX_WEEKLY_TARGET,
+  dailyFrequencyLabel,
   dailyTargetOf,
   dayProgress,
   doneOn,
@@ -49,7 +52,7 @@ import {
 } from "@/lib/habitWeek";
 import { firstDoneOf, marksOn } from "@/lib/model";
 import { DEFAULT_HABIT_ICON, DOW, addDays, fmtDate, parseD, uid } from "@/lib/util";
-import { celebrate, deleteHabit, scrollToTop, setHabitFrequency, toggleHabit, useStore } from "@/store";
+import { celebrate, deleteHabit, scrollToTop, setHabitDailyTarget, setHabitFrequency, toggleHabit, useStore } from "@/store";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -61,6 +64,8 @@ import { IconPicker } from "./IconPicker";
 
 /** The choices of frequency, as Select / radio values: "daily", "1" … "6". */
 const FREQUENCIES: (number | null)[] = [null, ...Array.from({ length: MAX_WEEKLY_TARGET }, (_, k) => k + 1)];
+/** The choices of times per day: 1 … MAX_DAILY_TARGET. */
+const DAILY_TARGETS = Array.from({ length: MAX_DAILY_TARGET }, (_, k) => k + 1);
 const frequencyValue = (target: number | null) => (target === null ? "daily" : String(target));
 const targetOfValue = (value: string) => (value === "daily" ? null : Number(value));
 
@@ -74,6 +79,7 @@ export function Habits() {
   // A habit is only created once it has a name; the form can be cancelled.
   const [draft, setDraft] = useState<string | null>(null);
   const [draftTarget, setDraftTarget] = useState<number | null>(null);
+  const [draftDaily, setDraftDaily] = useState(1);
   const [showStatistics, setShowStatistics] = useState(false);
   const statisticsButton = useRef<HTMLButtonElement>(null);
   const statisticsHeading = useRef<HTMLHeadingElement>(null);
@@ -96,9 +102,10 @@ export function Habits() {
   const closeDraft = () => {
     setDraft(null);
     setDraftTarget(null);
+    setDraftDaily(1);
   };
 
-  const add = (name: string, target: number | null) => {
+  const add = (name: string, target: number | null, dailyTarget: number) => {
     const clean = name.trim();
     if (!clean) return;
     mut((w) => {
@@ -108,6 +115,7 @@ export function Habits() {
         icon: DEFAULT_HABIT_ICON,
         created: T,
         ...(target === null ? {} : { weeklyTarget: target }),
+        ...(dailyTarget > 1 ? { dailyTarget } : {}),
       });
     });
     celebrate(`Hábito “${clean}” criado`, "Toque em Marcar hoje quando fizer.", "acena");
@@ -157,6 +165,8 @@ export function Habits() {
           onNameChange={setDraft}
           target={draftTarget}
           onTargetChange={setDraftTarget}
+          dailyTarget={draftDaily}
+          onDailyTargetChange={setDraftDaily}
           onAdd={add}
           onCancel={closeDraft}
         />
@@ -356,6 +366,21 @@ function HabitRow({ h, T, i }: { h: Habit; T: string; i: number }) {
                     </DropdownMenuRadioGroup>
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger>
+                    <Hash />
+                    Vezes por dia
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent>
+                    <DropdownMenuRadioGroup value={String(D)} onValueChange={(v) => setHabitDailyTarget(h.id, Number(v))}>
+                      {DAILY_TARGETS.map((n) => (
+                        <DropdownMenuRadioItem key={n} value={String(n)}>
+                          {dailyFrequencyLabel(n)}
+                        </DropdownMenuRadioItem>
+                      ))}
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
                 <DropdownMenuItem onSelect={toggleHistory}>
                   <HistoryIcon />
                   {history ? "Esconder histórico" : "Ver histórico"}
@@ -518,6 +543,8 @@ function NewHabit({
   onNameChange,
   target,
   onTargetChange,
+  dailyTarget,
+  onDailyTargetChange,
   onAdd,
   onCancel,
 }: {
@@ -525,7 +552,9 @@ function NewHabit({
   onNameChange: (name: string) => void;
   target: number | null;
   onTargetChange: (target: number | null) => void;
-  onAdd: (name: string, target: number | null) => void;
+  dailyTarget: number;
+  onDailyTargetChange: (n: number) => void;
+  onAdd: (name: string, target: number | null, dailyTarget: number) => void;
   onCancel: () => void;
 }) {
   return (
@@ -533,7 +562,7 @@ function NewHabit({
       className="flex flex-col gap-3 rounded-2xl border border-primary-strong/40 bg-card p-4 shadow-card sm:flex-row sm:items-end"
       onSubmit={(e) => {
         e.preventDefault();
-        onAdd(name, target);
+        onAdd(name, target, dailyTarget);
       }}
     >
       <label className="flex min-w-0 flex-1 flex-col gap-1.5 text-sm font-medium">
@@ -560,6 +589,25 @@ function NewHabit({
               {FREQUENCIES.map((f) => (
                 <SelectItem key={frequencyValue(f)} value={frequencyValue(f)}>
                   {frequencyLabel(f)}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="new-habit-daily" className="text-sm font-medium">
+          Vezes por dia
+        </label>
+        <Select value={String(dailyTarget)} onValueChange={(v) => onDailyTargetChange(Number(v))}>
+          <SelectTrigger id="new-habit-daily" className="w-full sm:w-44">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              {DAILY_TARGETS.map((n) => (
+                <SelectItem key={n} value={String(n)}>
+                  {dailyFrequencyLabel(n)}
                 </SelectItem>
               ))}
             </SelectGroup>
