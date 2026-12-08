@@ -5,8 +5,28 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { template } from "@/lib/template";
 import { weekStartOf } from "@/lib/habitWeek";
 import { DEFAULT_HABIT_ICON, addDays, today } from "@/lib/util";
-import { setHabitFrequency, useStore } from "@/store";
+import { setHabitDailyTarget, setHabitFrequency, toggleHabit, useStore } from "@/store";
 import { Habits } from "./Habits";
+
+it("toggleHabit percorre 1, 2, 3 e volta a 0 num hábito de 3 vezes por dia", () => {
+  const T = today();
+  useStore.setState({ ws: { ...useStore.getState().ws, habits: [{ id: "e", name: "Escovar", icon: "x", dailyTarget: 3 }] } });
+  const marks = () => (useStore.getState().ws.habitLog[T] ?? []).filter((x) => x === "e").length;
+  for (const n of [1, 2, 3, 0]) {
+    act(() => toggleHabit("e", T));
+    expect(marks()).toBe(n);
+  }
+  expect(useStore.getState().ws.habitLog[T]).toBeUndefined();
+});
+
+it("setHabitDailyTarget apaga o campo em 1 e grava outros valores", () => {
+  useStore.setState({ ws: { ...useStore.getState().ws, habits: [{ id: "e", name: "Escovar", icon: "x", dailyTarget: 3 }] } });
+  const habit = () => useStore.getState().ws.habits[0];
+  act(() => setHabitDailyTarget("e", 1));
+  expect(habit()).not.toHaveProperty("dailyTarget");
+  act(() => setHabitDailyTarget("e", 4));
+  expect(habit().dailyTarget).toBe(4);
+});
 
 let host: HTMLDivElement;
 let root: Root;

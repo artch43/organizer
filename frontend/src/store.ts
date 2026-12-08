@@ -7,7 +7,7 @@ import { toast as sonner } from "sonner";
 import type { Area, CalendarEvent, Color, Group, Item, Note, PropValue, Workspace } from "./lib/types";
 import { template, mkDb, DEFAULT_STATUS } from "./lib/template";
 import { applyStatusChange, childrenOf, runReviews, statusProp } from "./lib/model";
-import { habitCelebration } from "./lib/habitWeek";
+import { cycleMarks, dailyTargetOf, habitCelebration, marksOn } from "./lib/habitWeek";
 import { DEFAULT_LIST_ICON, addDays, diffDays, fmtDate, parseD, today, uid } from "./lib/util";
 import { dailyBody, folderList, uniqueTitle } from "./lib/notes";
 import { STORAGE_KEY, workspaceStorage } from "./lib/storage";
@@ -812,18 +812,26 @@ export function deleteHabit(id: string) {
   );
 }
 export function toggleHabit(hid: string, day: string) {
-  const wasOn = (ws().habitLog[day] || []).includes(hid);
+  const h = ws().habits.find((x) => x.id === hid);
+  const before = marksOn(ws().habitLog, hid, day);
   mut((w) => {
     const cur = w.habitLog[day] || [];
-    const next = cur.includes(hid) ? cur.filter((x) => x !== hid) : [...cur, hid];
+    const next = cycleMarks(cur, hid, dailyTargetOf(h ?? {}));
     if (next.length) w.habitLog[day] = next;
     else delete w.habitLog[day];
   });
-  const h = ws().habits.find((x) => x.id === hid);
-  if (!wasOn && h && day === today()) {
+  if (h && day === today() && marksOn(ws().habitLog, hid, day) > before) {
     const c = habitCelebration(h, ws().habitLog, day);
     celebrate(c.title, c.text, c.pose);
   }
+}
+export function setHabitDailyTarget(id: string, n: number) {
+  mut((w) => {
+    const h = w.habits.find((x) => x.id === id);
+    if (!h) return;
+    if (n <= 1) delete h.dailyTarget;
+    else h.dailyTarget = n;
+  });
 }
 export function setHabitFrequency(id: string, target: number | null) {
   mut((w) => {
