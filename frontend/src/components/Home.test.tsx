@@ -110,7 +110,7 @@ it("solta o burst ao concluir uma tarefa que não é a última do dia, e não ao
   act(() => root.render(<Home />));
   click("Concluir “today”");
   expect(pixelBurst).toHaveBeenCalledTimes(1);
-  // "Desfazer" puts it back without another burst (done tasks leave the Home list, so there is no reopen button).
+  // "Desfazer" puts it back without another burst.
   const undo = vi.mocked(toast.success).mock.calls[0][1]!.action as unknown as { onClick: () => void };
   act(() => undo.onClick());
   expect(pixelBurst).toHaveBeenCalledTimes(1);
@@ -130,4 +130,17 @@ it("solta o burst uma única vez ao concluir a última tarefa do dia", () => {
     "Tudo feito por hoje!",
     expect.objectContaining({ description: "Você zerou as tarefas do dia." }),
   ]);
+});
+
+it("reabrir uma tarefa concluída hoje não solta o burst", () => {
+  useStore.getState().mut((ws) => {
+    ws.items.done.props.date = T;
+  });
+  act(() => root.render(<Home />));
+  const toggle = [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.includes("Concluídas hoje"));
+  expect(toggle).toBeDefined();
+  act(() => toggle!.click());
+  click("Reabrir “done”");
+  expect(pixelBurst).not.toHaveBeenCalled();
+  expect(host.querySelector('button[aria-label="Concluir “done”"]')).not.toBeNull();
 });
