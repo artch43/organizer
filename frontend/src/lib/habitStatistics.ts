@@ -1,4 +1,4 @@
-import { habitStreak, weekMarks, weeklyTargetOf, weekStartOf, type HabitLog } from "./habitWeek";
+import { dailyTargetOf, habitStreak, marksOn, weeklyTargetOf, weekStartOf, type HabitLog } from "./habitWeek";
 import type { Habit, Workspace } from "./types";
 import { addDays, diffDays } from "./util";
 
@@ -40,8 +40,8 @@ function isDateKey(date: string | undefined): date is string {
   return !!date && /^\d{4}-\d{2}-\d{2}$/.test(date) && addDays(date, 0) === date;
 }
 
-/** Times done over times expected, per Monday–Sunday week, for the weeks that belong to `range`. */
-function weeklyCounts(log: HabitLog, hid: string, target: number, habitStart: string, range: HabitDateRange, today: string): HabitCounts {
+/** Times done over times expected, per Monday–Sunday week, for the weeks that belong to `range`. The best `target` days count, each up to `dailyTarget` times. */
+function weeklyCounts(log: HabitLog, hid: string, target: number, dailyTarget: number, habitStart: string, range: HabitDateRange, today: string): HabitCounts {
   const counts = { completed: 0, eligible: 0 };
   for (let m = weekStartOf(addDays(range.start, -3)); m <= range.end && m <= today; m = addDays(m, 7)) {
     const s = addDays(m, 6);
@@ -49,10 +49,12 @@ function weeklyCounts(log: HabitLog, hid: string, target: number, habitStart: st
     const key = addDays(m, 3) < today ? addDays(m, 3) : today;
     if (key < range.start || key > range.end || s < habitStart) continue;
     const weekTarget = Math.min(target, diffDays(s, m > habitStart ? m : habitStart) + 1);
-    const done = Math.min(weekMarks(log, hid, m, today), weekTarget);
+    const values: number[] = [];
+    for (let d = m; d <= s && d <= today; d = addDays(d, 1)) values.push(Math.min(marksOn(log, hid, d), dailyTarget));
+    const done = values.sort((a, b) => b - a).slice(0, weekTarget).reduce((sum, v) => sum + v, 0);
     counts.completed += done;
     // A week still in progress only expects what can no longer be made up; what was done always counts.
-    counts.eligible += s > today ? Math.max(done, weekTarget - diffDays(s, today)) : weekTarget;
+    counts.eligible += (s > today ? Math.max(done / dailyTarget, weekTarget - diffDays(s, today)) : weekTarget) * dailyTarget;
   }
   return counts;
 }
@@ -81,6 +83,7 @@ export function getHabitStatistics(
   const rows = habits.map((habit) => ({
     habit,
     target: weeklyTargetOf(habit),
+    daily: dailyTargetOf(habit),
     current: { completed: 0, eligible: 0 },
     previous: { completed: 0, eligible: 0 },
   }));
@@ -88,18 +91,17 @@ export function getHabitStatistics(
 
   for (let offset = -length; offset < length; offset++) {
     const date = addDays(start, offset);
-    const marked = new Set(log[date]);
     const inPeriod = offset >= 0;
     const day = { date, completed: 0, eligible: 0 };
 
     for (const row of dailyRows) {
       const started = starts.get(row.habit.id);
       if (!started || date < started) continue;
-      const completed = Number(marked.has(row.habit.id));
+      const completed = Math.min(marksOn(log, row.habit.id, date), row.daily);
       day.eligible++;
-      day.completed += completed;
+      day.completed += completed / row.daily;
       const counts = inPeriod ? row.current : row.previous;
-      counts.eligible++;
+      counts.eligible += row.daily;
       counts.completed += completed;
     }
 
@@ -109,17 +111,18 @@ export function getHabitStatistics(
   for (const row of rows) {
     const started = starts.get(row.habit.id);
     if (row.target === null || !started) continue;
-    row.current = weeklyCounts(log, row.habit.id, row.target, started, { start, end }, today);
-    row.previous = weeklyCounts(log, row.habit.id, row.target, started, previousRange, today);
+    row.current = weeklyCounts(log, row.habit.id, row.target, row.daily, started, { start, end }, today);
+    row.previous = weeklyCounts(log, row.habit.id, row.target, row.daily, started, previousRange, today);
   }
 
   const current = { completed: 0, eligible: 0 };
   const previous = { completed: 0, eligible: 0 };
+  // The overall summary weighs every day as 1: times divided by the daily goal.
   for (const row of rows) {
-    current.completed += row.current.completed;
-    current.eligible += row.current.eligible;
-    previous.completed += row.previous.completed;
-    previous.eligible += row.previous.eligible;
+    current.completed += row.current.completed / row.daily;
+    current.eligible += row.current.eligible / row.daily;
+    previous.completed += row.previous.completed / row.daily;
+    previous.eligible += row.previous.eligible / row.daily;
   }
 
   return {
@@ -172,5 +175,5 @@ export function groupHabitRows(rows: readonly HabitRowStatistics[]): { status: H
 // A weekly habit with one eligible week and no marks may be a fully missed past week, so it keeps its 0%.
 export function withoutTodayOnlyRows(rows: HabitRowStatistics[], end: string, today: string): HabitRowStatistics[] {
   if (end !== today) return rows;
-  return rows.map((row) => (weeklyTargetOf(row.habit) === null && row.eligible === 1 && row.completed === 0 ? { ...row, rate: null, previousRate: null } : row));
+  return rows.map((row) => (weeklyTargetOf(row.habit) === null && row.eligible === dailyTargetOf(row.habit) && row.completed === 0 ? { ...row, rate: null, previousRate: null } : row));
 }

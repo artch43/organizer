@@ -227,4 +227,31 @@ describe("situação e tendência", () => {
     const onlyWeekly = [weekly];
     expect(withoutTodayOnlyRows(onlyWeekly, "2026-11-20", "2026-11-20")).toEqual(onlyWeekly);
   });
+
+  describe("várias vezes por dia", () => {
+    const times = (id: string, dailyTarget: number, created: string, weeklyTarget?: number): Habit => ({ ...habit(id, created), dailyTarget, ...(weeklyTarget ? { weeklyTarget } : {}) });
+    it("dá crédito parcial no dia: 2 de 3 = 67%", () => {
+      const r = getHabitStatistics([times("e", 3, "2026-12-08")], { "2026-12-08": ["e", "e"] }, "2026-12-08", 7);
+      expect(r.habits[0]).toMatchObject({ completed: 2, eligible: 3 });
+      expect(r.days.at(-1)!.rate).toBeCloseTo(2 / 3);
+    });
+    it("semanal com vezes por dia soma os S melhores dias", () => {
+      const l = { "2026-11-23": ["e", "e"], "2026-11-25": ["e"], "2026-11-27": ["e", "e"], "2026-11-28": ["e"] };
+      const r = getHabitStatistics([times("e", 2, "2026-11-01", 3)], l, "2026-12-06", { start: "2026-11-23", end: "2026-11-29" });
+      expect(r.habits[0]).toMatchObject({ completed: 5, eligible: 6 });
+      const once = Object.fromEntries(["23", "24", "25", "26", "27", "28", "29"].map((d) => [`2026-11-${d}`, ["e"]]));
+      expect(getHabitStatistics([times("e", 2, "2026-11-01", 3)], once, "2026-12-06", { start: "2026-11-23", end: "2026-11-29" }).habits[0]).toMatchObject({ completed: 3, eligible: 6 });
+    });
+    it("o resumo geral pesa cada dia como 1", () => {
+      const l: Record<string, string[]> = {};
+      for (let k = 0; k < 7; k++) l[addDays("2026-11-23", k)] = ["l", ...Array(5).fill("a")];
+      const r = getHabitStatistics([habit("l", "2026-11-01"), times("a", 10, "2026-11-01")], l, "2026-11-29", { start: "2026-11-23", end: "2026-11-29" });
+      expect(r.rate).toBeCloseTo(0.75);
+      expect(r.habits.find((x) => x.habit.id === "a")).toMatchObject({ completed: 35, eligible: 70 });
+    });
+    it("hoje sem marca num hábito de 3 vezes por dia criado hoje fica sem dados", () => {
+      const r = getHabitStatistics([times("e", 3, "2026-12-08")], {}, "2026-12-08", 7);
+      expect(withoutTodayOnlyRows(r.habits, r.end, "2026-12-08")[0].rate).toBeNull();
+    });
+  });
 });
