@@ -17,7 +17,7 @@ import {
   type HabitRowStatistics,
   type HabitStatus,
 } from "@/lib/habitStatistics";
-import { frequencyLabel, streakNoun, weeklyTargetOf } from "@/lib/habitWeek";
+import { dailyTargetOf, doneOn, habitFrequencyLabel, streakNoun, weeklyTargetOf } from "@/lib/habitWeek";
 import type { Habit } from "@/lib/types";
 import { parseD } from "@/lib/util";
 import { cn } from "@/lib/utils";
@@ -54,11 +54,12 @@ export function HabitStatistics({
   const stats = useMemo(() => getHabitStatistics(habits, log, today, period), [habits, log, today, period]);
   const groups = groupHabitRows(withoutTodayOnlyRows(stats.habits, stats.end, today));
   const startDate = stats.start.slice(0, 4) === stats.end.slice(0, 4) ? shortDate : fullDate;
+  const openHabit = habits.find((h) => h.id === openHabitId);
   const recentDates: string[] = [];
   if (openHabitId) {
     for (let i = stats.days.length - 1; i >= 0 && recentDates.length < 5; i--) {
       const { date } = stats.days[i];
-      if (log[date]?.includes(openHabitId)) recentDates.push(date);
+      if (openHabit && doneOn(log, openHabitId, date, dailyTargetOf(openHabit))) recentDates.push(date);
     }
   }
 
@@ -218,6 +219,7 @@ function HabitReportRow({
   const detailsId = useId();
   const { habit, rate, completed, eligible, streak, previousRate } = row;
   const target = weeklyTargetOf(habit);
+  const times = target !== null || dailyTargetOf(habit) > 1;
   const layout = "flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3.5 py-3 text-left sm:flex-nowrap sm:px-5 sm:py-4";
   const identity = (
     <span className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
@@ -288,11 +290,11 @@ function HabitReportRow({
                   </dd>
                 </div>
                 <div>
-                  <dt className="font-semibold">{target === null ? "Dias cumpridos" : "Vezes cumpridas"}</dt>
+                  <dt className="font-semibold">{times ? "Vezes cumpridas" : "Dias cumpridos"}</dt>
                   <dd className="mt-1 text-muted-foreground tabular-nums">
-                    {target === null
-                      ? `${completed} de ${eligible} ${eligible === 1 ? "dia" : "dias"}`
-                      : `${completed} de ${eligible} ${eligible === 1 ? "vez" : "vezes"} (${frequencyLabel(target)})`}
+                    {times
+                      ? `${completed} de ${eligible} ${eligible === 1 ? "vez" : "vezes"} (${habitFrequencyLabel(habit)})`
+                      : `${completed} de ${eligible} ${eligible === 1 ? "dia" : "dias"}`}
                   </dd>
                 </div>
               </dl>

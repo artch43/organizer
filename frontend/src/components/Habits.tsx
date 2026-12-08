@@ -35,7 +35,9 @@ import type { Habit } from "@/lib/types";
 import { useBackToClose } from "@/lib/backClose";
 import {
   MAX_WEEKLY_TARGET,
+  dailyTargetOf,
   dayProgress,
+  doneOn,
   frequencyLabel,
   habitStreak,
   streakPhrase,
@@ -45,7 +47,7 @@ import {
   weeklyTargetOf,
   type WeekStatus,
 } from "@/lib/habitWeek";
-import { firstDoneOf } from "@/lib/model";
+import { firstDoneOf, marksOn } from "@/lib/model";
 import { DEFAULT_HABIT_ICON, DOW, addDays, fmtDate, parseD, uid } from "@/lib/util";
 import { celebrate, deleteHabit, scrollToTop, setHabitFrequency, toggleHabit, useStore } from "@/store";
 import { Button } from "@/components/ui/button";
@@ -196,7 +198,9 @@ function HabitRow({ h, T, i }: { h: Habit; T: string; i: number }) {
   const [iconOpen, setIconOpen] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
   const afterMenu = useRef<(() => void) | null>(null);
-  const isOn = (d: string) => (log[d] || []).includes(h.id);
+  const D = dailyTargetOf(h);
+  const isOn = (d: string) => doneOn(log, h.id, d, D);
+  const marksOf = (d: string) => marksOn(log, h.id, d);
   const target = weeklyTargetOf(h);
   // Red only for past days after the first mark: before it the habit hadn't started (gray); today still has time.
   // A weekly habit has no "missed" day: any day of the week may be the one.
@@ -205,9 +209,12 @@ function HabitRow({ h, T, i }: { h: Habit; T: string; i: number }) {
   // Oldest on the left, today last.
   const week = Array.from({ length: 7 }, (_, k) => addDays(T, k - 6));
   const streak = habitStreak(h, log, T);
-  const weekDone = target === null ? 0 : weekMarks(log, h.id, T, T);
+  const weekDone = target === null ? 0 : weekMarks(log, h.id, T, T, D);
   const edit = (fn: (x: Habit) => void) => mut((w) => fn(w.habits.find((x) => x.id === h.id)!));
   const on = isOn(T);
+  const todayMarks = marksOf(T);
+  const partial = D > 1 && todayMarks > 0 && !on;
+  const todayPhrase = `${todayMarks} de ${D} hoje`;
   const toggleHistory = () => {
     setHistory(!history);
     saveOpen(h.id, !history);
@@ -257,7 +264,7 @@ function HabitRow({ h, T, i }: { h: Habit; T: string; i: number }) {
                 {streakPhrase(streak, target !== null)}
                 {target !== null && " · "}
               </>
-            ) : target === null && !first ? (
+            ) : target === null && !first && !partial ? (
               "Comece hoje"
             ) : null}
             {target !== null && (
@@ -266,6 +273,7 @@ function HabitRow({ h, T, i }: { h: Habit; T: string; i: number }) {
                 {weekDone >= target && " · meta cumprida"}
               </>
             )}
+            {partial && (streak || target !== null ? ` · ${todayPhrase}` : todayPhrase)}
           </span>
         </div>
         {/* Phones: on a line of their own under the name, so the name keeps the width. */}
@@ -274,6 +282,7 @@ function HabitRow({ h, T, i }: { h: Habit; T: string; i: number }) {
           <Button
             variant={on ? "default" : "outline"}
             aria-pressed={on}
+            aria-label={partial ? `Marcar hoje, ${todayPhrase}` : undefined}
             data-tour="habit-today"
             size="lg"
             className={cn(
@@ -285,8 +294,8 @@ function HabitRow({ h, T, i }: { h: Habit; T: string; i: number }) {
             onClick={() => toggleHabit(h.id, T)}
           >
             {on ? <Check data-icon="inline-start" /> : <Circle data-icon="inline-start" />}
-            <span className="sm:hidden">{on ? "Feito" : "Hoje"}</span>
-            <span className="max-sm:hidden">{on ? "Feito hoje" : "Marcar hoje"}</span>
+            <span className="sm:hidden">{on ? "Feito" : partial ? `${todayMarks}/${D}` : "Hoje"}</span>
+            <span className="max-sm:hidden">{on ? "Feito hoje" : partial ? todayPhrase : "Marcar hoje"}</span>
           </Button>
           {/* Always visible (touch and mouse): everything else about this habit. */}
           <DropdownMenu>
@@ -374,7 +383,15 @@ function HabitRow({ h, T, i }: { h: Habit; T: string; i: number }) {
               >
                 {DOW[parseD(d).getDay()]}
               </span>
-              <DayDot day={d} on={isOn(d)} today={d === T} missed={missed(d)} onClick={() => toggleHabit(h.id, d)} />
+              <DayDot
+                day={d}
+                on={isOn(d)}
+                marks={marksOf(d)}
+                target={D}
+                today={d === T}
+                missed={missed(d)}
+                onClick={() => toggleHabit(h.id, d)}
+              />
             </div>
           ))}
         </div>
@@ -391,14 +408,16 @@ function HabitRow({ h, T, i }: { h: Habit; T: string; i: number }) {
         <History
           T={T}
           isOn={isOn}
+          marksOf={marksOf}
+          target={D}
           missed={missed}
           onToggle={(d) => toggleHabit(h.id, d)}
           week={
             target === null
               ? undefined
               : {
-                  status: (monday) => weekStatus(log, h.id, target, monday, T, first),
-                  count: (monday) => weekMarks(log, h.id, monday, T),
+                  status: (monday) => weekStatus(log, h.id, target, monday, T, first, D),
+                  count: (monday) => weekMarks(log, h.id, monday, T, D),
                   target,
                 }
           }
@@ -411,20 +430,27 @@ function HabitRow({ h, T, i }: { h: Habit; T: string; i: number }) {
 function DayDot({
   day,
   on,
+  marks = on ? 1 : 0,
+  target = 1,
   today: isToday,
   missed,
   onClick,
 }: {
   day: string;
   on: boolean;
+  marks?: number;
+  target?: number;
   today?: boolean;
   missed?: boolean;
   onClick: () => void;
 }) {
+  // Some marks, but not all of them: a ring of `target` segments, `marks` filled, and the count in the corner.
+  const partial = !on && marks > 0 && marks < target;
+  const state = on ? ", feito" : partial ? `${missed ? ", não feito" : ""}, ${marks} de ${target}` : missed ? ", não feito" : "";
   return (
     <button
       aria-pressed={on}
-      aria-label={`${isToday ? "Hoje" : fmtDate(day)}${on ? ", feito" : missed ? ", não feito" : ""}`}
+      aria-label={`${isToday ? "Hoje" : fmtDate(day)}${state}`}
       title={isToday ? "Hoje" : fmtDate(day)}
       onClick={onClick}
       // Each state has its own shape, not only its own color: done = solid with a ✓ badge,
@@ -433,13 +459,24 @@ function DayDot({
         "relative flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-medium tabular-nums transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:size-9",
         on
           ? "pop bg-success text-white dark:text-background"
-          : missed
-            ? "border-2 border-dashed border-(--tag-red-fg)/70 text-(--tag-red-fg) hover:bg-(--tag-red-bg)/60"
-            : "bg-muted text-muted-foreground hover:bg-accent",
+          : partial
+            ? cn("bg-muted hover:bg-accent", missed ? "text-(--tag-red-fg)" : "text-foreground")
+            : missed
+              ? "border-2 border-dashed border-(--tag-red-fg)/70 text-(--tag-red-fg) hover:bg-(--tag-red-bg)/60"
+              : "bg-muted text-muted-foreground hover:bg-accent",
         isToday && "ring-2 ring-primary-strong ring-offset-2 ring-offset-card",
       )}
     >
-      {parseD(day).getDate()}
+      {partial && <DotRing marks={marks} target={target} missed={!!missed} />}
+      <span className="relative">{parseD(day).getDate()}</span>
+      {partial && (
+        <span
+          aria-hidden="true"
+          className="absolute -top-1 -right-1 flex size-4 items-center justify-center rounded-full bg-card text-[10px] leading-none font-semibold text-foreground ring-1 ring-border"
+        >
+          {marks}
+        </span>
+      )}
       {on && (
         <span
           aria-hidden="true"
@@ -449,6 +486,30 @@ function DayDot({
         </span>
       )}
     </button>
+  );
+}
+
+/** `target` arc segments around the dot, the first `marks` of them filled. Sits inside the dot's own size. */
+function DotRing({ marks, target, missed }: { marks: number; target: number; missed: boolean }) {
+  const r = 15;
+  const c = 2 * Math.PI * r;
+  const gap = Math.min(3, c / target / 3);
+  const seg = c / target - gap;
+  return (
+    <svg viewBox="0 0 36 36" aria-hidden="true" className="absolute inset-0 size-full -rotate-90 fill-none">
+      {Array.from({ length: target }, (_, k) => (
+        <circle
+          key={k}
+          cx="18"
+          cy="18"
+          r={r}
+          strokeWidth="3"
+          strokeDasharray={`${seg} ${c - seg}`}
+          strokeDashoffset={-(k * c) / target}
+          className={k < marks ? (missed ? "stroke-(--tag-red-fg)" : "stroke-success") : "stroke-border"}
+        />
+      ))}
+    </svg>
   );
 }
 
@@ -579,12 +640,16 @@ function WeekCell({ monday, status, count, target }: { monday: string; status: W
 function History({
   T,
   isOn,
+  marksOf,
+  target,
   missed,
   onToggle,
   week,
 }: {
   T: string;
   isOn: (d: string) => boolean;
+  marksOf: (d: string) => number;
+  target: number;
   missed: (d: string) => boolean;
   onToggle: (d: string) => void;
   week?: { status: (monday: string) => WeekStatus | null; count: (monday: string) => number; target: number };
@@ -614,7 +679,16 @@ function History({
         {parseD(d).getDate()}
       </span>
     ) : (
-      <DayDot key={d} day={d} on={isOn(d)} today={d === T} missed={missed(d)} onClick={() => onToggle(d)} />
+      <DayDot
+        key={d}
+        day={d}
+        on={isOn(d)}
+        marks={marksOf(d)}
+        target={target}
+        today={d === T}
+        missed={missed(d)}
+        onClick={() => onToggle(d)}
+      />
     );
   let cells: React.ReactNode[] = [...Array.from({ length: lead }, (_, k) => blank("x" + k)), ...days.map(dayCell)];
   if (week) {

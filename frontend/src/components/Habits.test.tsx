@@ -561,3 +561,60 @@ it("nas estatísticas, só com hábitos semanais não há nota de que o total in
   expect(host.textContent).toContain("Nos hábitos semanais, contamos semanas inteiras.");
   expect(host.textContent).not.toContain("O total de dias inclui hoje.");
 });
+
+function seedTimes(log: Record<string, string[]>) {
+  const T = today();
+  const ws = useStore.getState().ws;
+  useStore.setState({
+    ws: { ...ws, habits: [{ id: "e", name: "Escovar", icon: DEFAULT_HABIT_ICON, dailyTarget: 3, created: addDays(T, -30) }], habitLog: log },
+  });
+}
+const timesRow = () => host.querySelector('[data-del="habit:e"]')!;
+const timesDot = (day: string) => {
+  const dots = [...timesRow().querySelectorAll<HTMLButtonElement>('[aria-label="Últimos dias"] button')];
+  return dots[6 - (Number(new Date(today()).getTime() - new Date(day).getTime()) / 86400000)];
+};
+
+it("hoje parcial: bolinha mostra 2 de 3, botão diz 2 de 3 hoje e a linha também", () => {
+  const T = today();
+  seedTimes({ [T]: ["e", "e"] });
+  act(() => root.render(<Habits />));
+  const dot = timesDot(T);
+  expect(dot.getAttribute("aria-label")).toContain("2 de 3");
+  expect(dot.getAttribute("aria-pressed")).toBe("false");
+  expect(timesRow().querySelector<HTMLButtonElement>('[data-tour="habit-today"]')!.textContent).toContain("2 de 3 hoje");
+  expect(timesRow().textContent).toContain("2 de 3 hoje");
+});
+
+it("dia passado parcial de diário é não feito e mostra a contagem", () => {
+  const T = today();
+  seedTimes({ [addDays(T, -2)]: ["e", "e", "e"], [addDays(T, -1)]: ["e"] });
+  act(() => root.render(<Habits />));
+  expect(timesDot(addDays(T, -1)).getAttribute("aria-label")).toContain("não feito, 1 de 3");
+});
+
+it("tocar no botão percorre até feito e volta", () => {
+  const T = today();
+  seedTimes({});
+  act(() => root.render(<Habits />));
+  const button = () => timesRow().querySelector<HTMLButtonElement>('[data-tour="habit-today"]')!;
+  for (let i = 0; i < 3; i++) act(() => button().click());
+  expect(button().textContent).toContain("Feito hoje");
+  expect(button().getAttribute("aria-pressed")).toBe("true");
+  act(() => button().click());
+  expect(useStore.getState().ws.habitLog[T]).toBeUndefined();
+});
+
+it("nas estatísticas, hábito de vezes por dia fala em vezes e só lista dias completos", () => {
+  const T = today();
+  seedTimes({ [addDays(T, -1)]: ["e", "e", "e"], [addDays(T, -2)]: ["e", "e"] });
+  act(() => root.render(<Habits />));
+  clickButton("Estatísticas");
+  clickButton("30 dias");
+  const rowButton = host.querySelector<HTMLButtonElement>('[aria-labelledby="habit-breakdown"] button[aria-expanded]')!;
+  act(() => rowButton.click());
+  const details = rowButton.closest("li")!.querySelector("dl")!;
+  expect(details.textContent).toContain("Vezes cumpridas");
+  expect(details.textContent).toContain("(3 vezes por dia)");
+  expect(details.querySelectorAll("li")).toHaveLength(1);
+});
