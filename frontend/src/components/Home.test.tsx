@@ -7,8 +7,10 @@ import { useStore } from "@/store";
 import { DEFAULT_STATUS, mkDb, template } from "@/lib/template";
 import { addDays, today } from "@/lib/util";
 import { toast } from "sonner";
+import { pixelBurst } from "@/lib/pixelBurst";
 
-vi.mock("sonner", () => ({ toast: vi.fn() }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn() }) }));
+vi.mock("@/lib/pixelBurst", async (orig) => ({ ...(await orig<typeof import("@/lib/pixelBurst")>()), pixelBurst: vi.fn() }));
 vi.mock("./app/Topbar", () => ({ AreaSwitcher: () => null }));
 vi.mock("./app/AppHeader", () => ({ useNow: () => Date.now() }));
 vi.mock("./HomeSummary", () => ({ HomeSummary: () => null }));
@@ -19,6 +21,8 @@ const T = today();
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.mocked(toast).mockClear();
+  vi.mocked(pixelBurst).mockClear();
+  vi.mocked(toast.success).mockClear();
   const ws = template();
   ws.items = {};
   ws.dbs = { tasks: mkDb(DEFAULT_STATUS) };
@@ -91,4 +95,39 @@ it("abre a lista pelo corpo do cartão e o painel de detalhes pela seta", () => 
   expect(task).toBeDefined();
   act(() => task!.click());
   expect(useStore.getState().ui).toMatchObject({ route: "home", peek: "today" });
+});
+
+const click = (label: string) => {
+  const b = host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+  expect(b, label).not.toBeNull();
+  act(() => b!.click());
+};
+
+it("solta o burst ao concluir uma tarefa que não é a última do dia, e não ao desfazer", () => {
+  useStore.getState().mut((ws) => {
+    ws.items.today2 = { ...ws.items.today, id: "today2", title: "today2" };
+  });
+  act(() => root.render(<Home />));
+  click("Concluir “today”");
+  expect(pixelBurst).toHaveBeenCalledTimes(1);
+  // "Desfazer" puts it back without another burst (done tasks leave the Home list, so there is no reopen button).
+  const undo = vi.mocked(toast.success).mock.calls[0][1]!.action as unknown as { onClick: () => void };
+  act(() => undo.onClick());
+  expect(pixelBurst).toHaveBeenCalledTimes(1);
+  expect(host.querySelector('button[aria-label="Concluir “today”"]')).not.toBeNull();
+});
+
+it("solta o burst uma única vez ao concluir a última tarefa do dia", () => {
+  useStore.getState().mut((ws) => {
+    delete ws.items.late;
+    delete ws.items.older;
+  });
+  act(() => root.render(<Home />));
+  click("Concluir “today”");
+  expect(pixelBurst).toHaveBeenCalledTimes(1);
+  // The mascot toast for the cleared day is unchanged.
+  expect(vi.mocked(toast.success).mock.calls[0]).toEqual([
+    "Tudo feito por hoje!",
+    expect.objectContaining({ description: "Você zerou as tarefas do dia." }),
+  ]);
 });

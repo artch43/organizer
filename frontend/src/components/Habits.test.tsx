@@ -7,7 +7,39 @@ import { template } from "@/lib/template";
 import { weekStartOf } from "@/lib/habitWeek";
 import { DEFAULT_HABIT_ICON, addDays, today } from "@/lib/util";
 import { setHabitDailyTarget, setHabitFrequency, toggleHabit, useStore } from "@/store";
+import { pixelBurst } from "@/lib/pixelBurst";
 import { Habits } from "./Habits";
+
+vi.mock("@/lib/pixelBurst", async (orig) => ({ ...(await orig<typeof import("@/lib/pixelBurst")>()), pixelBurst: vi.fn() }));
+
+it("só solta o burst quando o hábito de hoje atinge a meta do dia", () => {
+  const T = today();
+  vi.mocked(pixelBurst).mockClear();
+  useStore.setState({
+    ws: {
+      ...useStore.getState().ws,
+      habitLog: {},
+      habits: [
+        { id: "um", name: "Ler", icon: "x" },
+        { id: "tres", name: "Escovar", icon: "x", dailyTarget: 3 },
+      ],
+    },
+  });
+  const calls = () => vi.mocked(pixelBurst).mock.calls.length;
+  act(() => toggleHabit("um", T));
+  expect(calls()).toBe(1);
+  act(() => toggleHabit("um", T)); // unmark
+  expect(calls()).toBe(1);
+  act(() => toggleHabit("tres", T));
+  act(() => toggleHabit("tres", T));
+  expect(calls()).toBe(1);
+  act(() => toggleHabit("tres", T));
+  expect(calls()).toBe(2);
+  act(() => toggleHabit("tres", T)); // back to 0
+  expect(calls()).toBe(2);
+  act(() => toggleHabit("um", addDays(T, -1))); // a past day
+  expect(calls()).toBe(2);
+});
 
 it("toggleHabit percorre 1, 2, 3 e volta a 0 num hábito de 3 vezes por dia", () => {
   const T = today();

@@ -1,7 +1,10 @@
 /**
- * A burst of little pixel squares from a point on the screen (when the day's last task is done).
+ * A burst of little pixel squares from a point on the screen (when a task is completed or a habit is completed today).
  * Plain DOM so it works from anywhere; skipped when the person asks for less motion.
  */
+import { groupOf, optOf, statusProp } from "./model";
+import type { Database, Item } from "./types";
+
 const COLORS = ["var(--primary)", "#ff5fa2", "#8fa9ff", "#ffd166", "#ffffff"];
 
 export function pixelBurst(x: number, y: number, count = 22) {
@@ -24,6 +27,12 @@ export function pixelBurst(x: number, y: number, count = 22) {
   }
   document.body.appendChild(layer);
   setTimeout(() => layer.remove(), 1100);
+}
+
+/** True when moving the item to status option `nextOptionId` completes it (leaves any non-done group for a done one). */
+export function completesTask(db: Database, item: Item, nextOptionId: string | null | undefined): boolean {
+  if (groupOf(db, item) === "done") return false;
+  return optOf(statusProp(db), nextOptionId ?? undefined)?.group === "done";
 }
 
 /** The center of the focused element (where a click just happened), or the middle of the screen. */

@@ -7,6 +7,7 @@ import { toast as sonner } from "sonner";
 import type { Area, CalendarEvent, Color, Group, Item, Note, PropValue, Workspace } from "./lib/types";
 import { template, mkDb, DEFAULT_STATUS } from "./lib/template";
 import { applyStatusChange, childrenOf, runReviews, statusProp } from "./lib/model";
+import { focusPoint, pixelBurst } from "./lib/pixelBurst";
 import { cycleMarks, dailyTargetOf, habitCelebration, marksOn } from "./lib/habitWeek";
 import { DEFAULT_LIST_ICON, addDays, diffDays, fmtDate, parseD, today, uid } from "./lib/util";
 import { dailyBody, folderList, uniqueTitle } from "./lib/notes";
@@ -823,6 +824,8 @@ export function toggleHabit(hid: string, day: string) {
   if (h && day === today() && marksOn(ws().habitLog, hid, day) > before) {
     const c = habitCelebration(h, ws().habitLog, day);
     celebrate(c.title, c.text, c.pose);
+    // Only the mark that reaches the day's target bursts, not the ones before it.
+    if (marksOn(ws().habitLog, hid, day) >= dailyTargetOf(h)) pixelBurst(...focusPoint());
   }
 }
 export function setHabitDailyTarget(id: string, n: number) {

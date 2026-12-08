@@ -1141,12 +1141,9 @@ function toggleItemDone(id: string) {
     const d = w.dbs[x.db];
     return d && dateOf(d, x).slice(0, 10) === T && groupOf(d, x) !== "done";
   });
+  pixelBurst(...focusPoint()); // every completion bursts from the checkbox
   if (leftToday) celebrate("Tarefa concluída", it.title || undefined, "checklist", undo);
-  else {
-    // The day's last task: a burst of pixels from the checkbox, and the mascot cheers.
-    pixelBurst(...focusPoint());
-    celebrate("Tudo feito por hoje!", "Você zerou as tarefas do dia.", "comemora", undo);
-  }
+  else celebrate("Tudo feito por hoje!", "Você zerou as tarefas do dia.", "comemora", undo); // the day's last task: the mascot cheers
 }
 
 /** New day for a task (keeps its time), with undo. */

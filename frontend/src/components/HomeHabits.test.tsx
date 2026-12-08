@@ -8,6 +8,7 @@ import { DEFAULT_HABIT_ICON, addDays, today } from "@/lib/util";
 import { useStore } from "@/store";
 import { HabitsBlock } from "./Home";
 
+vi.mock("@/lib/pixelBurst", async (orig) => ({ ...(await orig<typeof import("@/lib/pixelBurst")>()), pixelBurst: vi.fn() }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn() }) }));
 
 let host: HTMLDivElement;
