@@ -313,7 +313,7 @@ export const TOUR_BEATS: Beat[] = [
     on: "click",
     target: tab("habit-today"),
     optional: true,
-    text: "Em **Hábitos** você acompanha o que quer fazer todo dia ou algumas vezes por semana. Fez? É só marcar.",
+    text: "Em **Hábitos** você acompanha o que quer fazer todo dia, alguns dias por semana (ou várias vezes por dia). Fez? É só marcar.",
   },
   {
     page: 3,

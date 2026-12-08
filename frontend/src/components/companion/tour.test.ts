@@ -8,6 +8,13 @@ describe("tour do Clebinho", () => {
   beforeEach(() => useTour.setState({ at: null, settling: false }));
   afterEach(() => vi.useRealTimers());
 
+  it("o passo de hábitos fala de dias por semana e de várias vezes por dia", () => {
+    const text = TOUR_BEATS.find((b) => b.target === '[data-tour="habit-today"]' || String(b.target).includes("habit-today"))!.text;
+    expect(text).toContain("alguns dias por semana");
+    expect(text).toContain("várias vezes por dia");
+    expect(text).not.toContain("algumas vezes por semana");
+  });
+
   it("começa na primeira fala, sem nada destacado", () => {
     startTour();
     expect(at()).toBe(0);
