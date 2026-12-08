@@ -6,6 +6,9 @@ describe("nome único de hábito", () => {
     expect(habitNameKey("  Beber   ÁGUA ")).toBe("beber agua");
     expect(habitNameKey("Agua")).toBe(habitNameKey("água"));
   });
+  it("só tira marcas de acento, não outros símbolos", () => {
+    expect(habitNameKey("a^b")).not.toBe(habitNameKey("ab"));
+  });
   it("acha o outro hábito com o mesmo nome, nunca o próprio", () => {
     const hs = [
       { id: "a", name: "Ler", icon: "x" },

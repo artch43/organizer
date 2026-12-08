@@ -658,6 +658,33 @@ it("dia passado parcial de diário é não feito e mostra a contagem", () => {
   expect(timesDot(addDays(T, -1)).getAttribute("aria-label")).toContain("não feito, 1 de 3");
 });
 
+it("dia passado parcial não feito mantém o contorno tracejado e o anel", () => {
+  const T = today();
+  seedTimes({ [addDays(T, -2)]: ["e", "e", "e"], [addDays(T, -1)]: ["e"] });
+  act(() => root.render(<Habits />));
+  const partial = timesDot(addDays(T, -1));
+  const plain = timesDot(addDays(T, -3));
+  expect(partial.className).toContain("border-dashed");
+  expect(partial.querySelector("svg")).not.toBeNull();
+  expect(plain.className).not.toContain("border-dashed");
+});
+
+it("o primeiro dia deixado parcial também é não feito", () => {
+  const T = today();
+  seedTimes({ [addDays(T, -1)]: ["e"] });
+  act(() => root.render(<Habits />));
+  expect(timesDot(addDays(T, -1)).getAttribute("aria-label")).toContain("não feito, 1 de 3");
+});
+
+it("o título da bolinha parcial traz o progresso e o botão tem nome sem repetir hoje", () => {
+  const T = today();
+  seedTimes({ [T]: ["e", "e"], [addDays(T, -1)]: ["e"] });
+  act(() => root.render(<Habits />));
+  expect(timesDot(T).title).toBe("Hoje, 2 de 3");
+  expect(timesDot(addDays(T, -1)).title).toContain(", 1 de 3");
+  expect(timesRow().querySelector('[data-tour="habit-today"]')!.getAttribute("aria-label")).toBe("Marcar hoje, 2 de 3");
+});
+
 it("tocar no botão percorre até feito e volta", () => {
   const T = today();
   seedTimes({});

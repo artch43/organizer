@@ -219,7 +219,7 @@ function HabitRow({ h, T, i }: { h: Habit; T: string; i: number }) {
   // Red only for past days after the first mark: before it the habit hadn't started (gray); today still has time.
   // A weekly habit has no "missed" day: any day of the week may be the one.
   const first = firstDoneOf(log, h.id);
-  const missed = (d: string) => target === null && !!first && d > first && d < T && !isOn(d);
+  const missed = (d: string) => target === null && !!first && d >= first && d < T && !isOn(d);
   // Oldest on the left, today last.
   const week = Array.from({ length: 7 }, (_, k) => addDays(T, k - 6));
   const streak = habitStreak(h, log, T);
@@ -302,7 +302,7 @@ function HabitRow({ h, T, i }: { h: Habit; T: string; i: number }) {
           <Button
             variant={on ? "default" : "outline"}
             aria-pressed={on}
-            aria-label={partial ? `Marcar hoje, ${todayPhrase}` : undefined}
+            aria-label={partial ? `Marcar hoje, ${todayMarks} de ${D}` : undefined}
             data-tour="habit-today"
             size="lg"
             className={cn(
@@ -482,11 +482,12 @@ function DayDot({
   // Some marks, but not all of them: a ring of `target` segments, `marks` filled, and the count in the corner.
   const partial = !on && marks > 0 && marks < target;
   const state = on ? ", feito" : partial ? `${missed ? ", não feito" : ""}, ${marks} de ${target}` : missed ? ", não feito" : "";
+  const dayName = isToday ? "Hoje" : fmtDate(day);
   return (
     <button
       aria-pressed={on}
-      aria-label={`${isToday ? "Hoje" : fmtDate(day)}${state}`}
-      title={isToday ? "Hoje" : fmtDate(day)}
+      aria-label={`${dayName}${state}`}
+      title={partial ? `${dayName}, ${marks} de ${target}` : dayName}
       onClick={onClick}
       // Each state has its own shape, not only its own color: done = solid with a ✓ badge,
       // not done = dashed outline, no record = plain gray.
@@ -495,7 +496,9 @@ function DayDot({
         on
           ? "pop bg-success text-white dark:text-background"
           : partial
-            ? cn("bg-muted hover:bg-accent", missed ? "text-(--tag-red-fg)" : "text-foreground")
+            ? missed
+              ? "border-2 border-dashed border-(--tag-red-fg)/70 text-(--tag-red-fg) hover:bg-(--tag-red-bg)/60"
+              : "bg-muted text-foreground hover:bg-accent"
             : missed
               ? "border-2 border-dashed border-(--tag-red-fg)/70 text-(--tag-red-fg) hover:bg-(--tag-red-bg)/60"
               : "bg-muted text-muted-foreground hover:bg-accent",
