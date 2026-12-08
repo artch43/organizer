@@ -7,7 +7,7 @@ export function habitNameKey(name: string): string {
     .toLowerCase()
     .replace(/\s+/g, " ")
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "");
+    .replace(/[\u0300-\u036f]/g, "");
 }
 
 /** The other habit with the same name (never `exceptId`); undefined for an empty name. */
