@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BellOff, BellRing, Mail, MessageCircle, Plus, X } from "lucide-react";
 import type { AlertChannel } from "@/lib/types";
 import { formatPhone, normalizePhone } from "@/lib/util";
@@ -151,6 +151,15 @@ export function WhatsAppNumber({ phone, removable }: { phone?: string; removable
   const [editing, setEditing] = useState(!phone);
   const [v, setV] = useState(phone ? formatPhone(phone) : "");
   const [bad, setBad] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const focusInput = useRef(false);
+  // The "Remover número" trigger unmounts with the confirmation, so focus is handed to the input that replaces it.
+  useEffect(() => {
+    if (editing && focusInput.current) {
+      focusInput.current = false;
+      input.current?.focus();
+    }
+  }, [editing]);
   const save = () => {
     const n = normalizePhone(v);
     if (!n) return setBad(true);
@@ -167,6 +176,7 @@ export function WhatsAppNumber({ phone, removable }: { phone?: string; removable
     });
     setV("");
     setBad(false);
+    focusInput.current = true;
     setEditing(true);
     celebrate("Número removido", "Os avisos de WhatsApp vão chegar no seu e-mail", "email");
   };
@@ -207,6 +217,7 @@ export function WhatsAppNumber({ phone, removable }: { phone?: string; removable
     <div className="flex flex-col gap-1.5">
       <div className="flex gap-2">
         <Input
+          ref={input}
           type="tel"
           inputMode="tel"
           autoComplete="tel"

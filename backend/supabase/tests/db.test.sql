@@ -170,6 +170,14 @@ update public.records set data = data || '{"theme":"dark"}'
   where user_id = '00000000-0000-0000-0000-00000000000a' and kind = 'settings' and id = 'main';
 select pg_temp.ok('same number keeps WhatsApp reminders',
   (select channel from public.reminders where event_id = 'wa-pend') = 'whatsapp');
+insert into public.reminders (user_id, event_id, send_at, title, when_label, channel, phone) values
+  ('00000000-0000-0000-0000-00000000000a', 'wa-chg', now() + interval '1 hour', 'c', 'w', 'whatsapp', '+5511987654321');
+update public.records set data = data || '{"whatsapp":"+5511912345678"}'
+  where user_id = '00000000-0000-0000-0000-00000000000a' and kind = 'settings' and id = 'main';
+select pg_temp.ok('changed number turns old-number pending into e-mail',
+  exists (select 1 from public.reminders where event_id = 'wa-chg' and channel = 'email' and phone is null));
+update public.records set data = data || '{"whatsapp":"+5511987654321"}'
+  where user_id = '00000000-0000-0000-0000-00000000000a' and kind = 'settings' and id = 'main';
 update public.records set data = data - 'whatsapp'
   where user_id = '00000000-0000-0000-0000-00000000000a' and kind = 'settings' and id = 'main';
 select pg_temp.ok('removed number turns pending into e-mail',

@@ -41,6 +41,10 @@ it("Remover número pede confirmação e apaga o número", () => {
   expect(document.body.textContent).toContain("Os alarmes marcados como WhatsApp vão passar a chegar no seu e-mail.");
   click("Remover");
   expect(useStore.getState().ws.settings).not.toHaveProperty("whatsapp");
+  const input = document.body.querySelector<HTMLInputElement>('input[aria-label="Seu número de WhatsApp"]');
+  expect(input).toBeTruthy();
+  expect(input!.value).toBe("");
+  expect(document.activeElement).toBe(input);
 });
 
 it("Cancelar mantém o número", () => {

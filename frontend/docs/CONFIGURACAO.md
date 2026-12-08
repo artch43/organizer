@@ -31,7 +31,7 @@ Sem o arquivo `frontend/.env.local`, o app roda **sem login**, com os dados no n
 
 1. Crie uma conta gratuita em [supabase.com](https://supabase.com) e um projeto novo.
 2. Em **SQL Editor → New query**, cole o conteúdo de `backend/supabase/setup.sql` e clique em **Run**.
-   Ele cria tudo de uma vez (equivale às migrações `001` a `012` de `backend/supabase/migrations/`, que também podem ser rodadas em ordem)
+   Ele cria tudo de uma vez (equivale às migrações `001` a `013` de `backend/supabase/migrations/`, que também podem ser rodadas em ordem)
    e pode ser rodado de novo sem problema:
    tabelas `records` e `reminders`, regras de acesso, limites, o armazenamento privado `anexos` para imagens e PDF
    e a limpeza diária (lixeira com mais de 30 dias e alarmes antigos). A limpeza usa o `pg_cron`: se o SQL reclamar,
@@ -223,7 +223,7 @@ frontend/                   o site e os apps (React + Vite + Capacitor)
 backend/
   supabase/
     setup.sql                 todo o banco de uma vez (gerado por build-setup.sh)
-    migrations/               001 a 012, em ordem
+    migrations/               001 a 013, em ordem
     verify.sql                confere se o banco de produção tem tudo das migrations
     tests/                    testes do banco (Docker) e de abuso contra um projeto de staging
     config.toml               verificação de login de cada função
