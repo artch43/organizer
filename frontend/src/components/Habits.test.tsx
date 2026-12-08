@@ -296,11 +296,11 @@ it("cria um hábito semanal escolhendo a frequência", () => {
     trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   });
   const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
-    (o) => o.textContent === "3 vezes por semana",
+    (o) => o.textContent === "3 dias por semana",
   );
-  expect(option, "opção 3 vezes por semana").toBeDefined();
+  expect(option, "opção 3 dias por semana").toBeDefined();
   act(() => option!.click());
-  expect(trigger.textContent).toContain("3 vezes por semana");
+  expect(trigger.textContent).toContain("3 dias por semana");
   clickButton("Criar hábito");
   expect(useStore.getState().ws.habits[0]).toMatchObject({ name: "Correr", weeklyTarget: 3 });
 });
@@ -391,14 +391,14 @@ it("muda a frequência pelo menu do hábito", () => {
   const radios = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')];
   expect(radios.map((r) => r.textContent)).toEqual([
     "Todos os dias",
-    "1 vez por semana",
-    "2 vezes por semana",
-    "3 vezes por semana",
-    "4 vezes por semana",
-    "5 vezes por semana",
-    "6 vezes por semana",
+    "1 dia por semana",
+    "2 dias por semana",
+    "3 dias por semana",
+    "4 dias por semana",
+    "5 dias por semana",
+    "6 dias por semana",
   ]);
-  expect(radios.find((r) => r.getAttribute("aria-checked") === "true")?.textContent).toBe("3 vezes por semana");
+  expect(radios.find((r) => r.getAttribute("aria-checked") === "true")?.textContent).toBe("3 dias por semana");
   act(() => radios[0].click());
   expect("weeklyTarget" in useStore.getState().ws.habits[0]).toBe(false);
 });
@@ -478,7 +478,7 @@ it("nas estatísticas, o semanal fala em semanas e vezes", () => {
   const details = rowButton!.closest("li")!.querySelector("dl");
   expect(details, "detalhes da linha").not.toBeNull();
   expect(details!.textContent).toContain("Vezes cumpridas");
-  expect(details!.textContent).toContain("vezes (2 vezes por semana)");
+  expect(details!.textContent).toContain("vezes (2 dias por semana)");
   expect(details!.textContent).not.toContain("Dias cumpridos");
   expect(host.textContent).toContain("Nos hábitos semanais, contamos semanas inteiras.");
 });

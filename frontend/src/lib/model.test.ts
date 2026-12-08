@@ -143,6 +143,11 @@ describe("filtros e ordenação", () => {
 });
 
 describe("sequência de hábitos", () => {
+  it("sequência com meta diária: só dias completos, hoje parcial não quebra", () => {
+    const l = { "2026-12-06": ["e", "e"], "2026-12-07": ["e", "e"], "2026-12-08": ["e"] };
+    expect(streakOf(l, "e", "2026-12-08", 2)).toBe(2);
+    expect(streakOf({ ...l, "2026-12-06": ["e"] }, "e", "2026-12-08", 2)).toBe(1);
+  });
   it("conta dias seguidos até hoje", () => {
     const log = { "2026-10-25": ["h"], "2026-10-26": ["h"], "2026-10-27": ["h"] };
     expect(streakOf(log, "h")).toBe(3);

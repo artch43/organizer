@@ -161,11 +161,17 @@ export function firstDoneOf(log: Record<string, string[]>, hid: string) {
   return first;
 }
 
-export function streakOf(log: Record<string, string[]>, hid: string, onDay = today()) {
+/** How many times `hid` was marked on `day` (a day's log may repeat the id). */
+export function marksOn(log: Record<string, string[]>, hid: string, day: string): number {
+  return (log[day] || []).filter((id) => id === hid).length;
+}
+
+export function streakOf(log: Record<string, string[]>, hid: string, onDay = today(), dailyTarget = 1) {
+  const done = (day: string) => marksOn(log, hid, day) >= dailyTarget;
   let d = onDay,
     n = 0;
-  if (!(log[d] || []).includes(hid)) d = addDays(d, -1);
-  while ((log[d] || []).includes(hid)) {
+  if (!done(d)) d = addDays(d, -1);
+  while (done(d)) {
     n++;
     d = addDays(d, -1);
   }

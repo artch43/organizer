@@ -112,6 +112,8 @@ export interface Habit {
   created?: string;
   /** Times per week (1–6), any day. Absent = daily. */
   weeklyTarget?: number;
+  /** Times per day (2–10). Absent = once a day. */
+  dailyTarget?: number;
 }
 export type AreaColor = "coral" | "petrol" | "violet" | "amber" | "green" | "pink" | "sky" | "slate";
 export interface Area {
